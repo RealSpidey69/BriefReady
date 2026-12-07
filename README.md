@@ -1,6 +1,6 @@
 # BriefReady
 
-Phase 2 text analysis for an evidence-linked project brief tool. The backend captures requests and proposes Confirmed, Unclear, and Missing items with exact quotation checks. Claude, OpenAI, and a deterministic mock provider share a validated JSON interface. The frontend remains the Phase 0 health-check placeholder. Semantic evidence validation, clarification, brief generation, and planning workflows are not implemented yet.
+Phase 2 text analysis for an evidence-linked project brief tool. The backend captures requests and proposes Confirmed, Unclear, and Missing items with exact quotation checks. Claude, OpenAI, and a deterministic mock provider share a validated JSON interface. The frontend adapts the supplied Vault design into a monochrome BriefReady page with a working capture/analysis workspace. Semantic evidence validation, clarification, brief generation, and planning workflows are not implemented yet.
 
 ## Requirements
 
@@ -63,7 +63,7 @@ curl --fail http://127.0.0.1:8004/sessions/SESSION_ID
 curl --fail -X DELETE http://127.0.0.1:8004/sessions/SESSION_ID
 ```
 
-Deletion returns 204 and removes every record owned by that session, including its evidence and audit trail. Unknown IDs return 404. Invalid create bodies return 422. The original request is stored verbatim. Capture and analysis require non-blank input, capped at `ANALYSIS_MAX_CHARS` (20,000 by default, at most 100,000). The frontend proxy still exposes only `/health`; session endpoints are backend-only in this phase.
+Deletion returns 204 and removes every record owned by that session, including its evidence and audit trail. Unknown IDs return 404. Invalid create bodies return 422. The original request is stored verbatim. Capture and analysis require non-blank input, capped at `ANALYSIS_MAX_CHARS` (20,000 by default, at most 100,000). Vite proxies `/health` and `/sessions` to the backend.
 
 ## Analyse a request
 
@@ -73,7 +73,9 @@ After capturing a session, use its ID:
 curl --fail -X POST http://127.0.0.1:8004/sessions/SESSION_ID/analyse
 ```
 
-With the mock provider, `Build a modern website quickly.` produces exactly one Confirmed item (Website), two Unclear items (Visual style, Deadline), and three Missing items (Pages, Content owner, Definition of done). Every item remains `proposed`, never automatically approved. The result is `needs_review` because decisions remain open. No frontend analysis controls are included yet.
+With the mock provider, `Build a modern website quickly.` produces exactly one Confirmed item (Website), two Unclear items (Visual style, Deadline), and three Missing items (Pages, Content owner, Definition of done). Every item remains `proposed`, never automatically approved. The result is `needs_review` because decisions remain open.
+
+In the browser, choose **Try the example** or paste your request in the workspace, then choose **Analyse request**. Filter the returned classifications and inspect quotations. The original is locked after capture. **Delete session** deletes its server records and lets you start again. Analysis failures can be retried without recapturing the request. Browser state is currently in memory; reloading leaves server records intact but does not restore the active session. The UI caps input at 20,000 characters and reports lower server limits if configured. No approval, brief editing, or planning UI has been implemented.
 
 The response includes `provider`, `prompt_version`, `attempts`, `status`, `items`, and `review_reasons`. Each item includes `quote_valid` (Q), the exact quotation and character offsets when valid, and review reasons. Failed quotations are retained only as untrusted `proposed_quotation`; verified quotation, source link, and offsets stay empty. Failed-Q Confirmed proposals become Unclear. Missing decisions have no source evidence. Offsets count Unicode characters, not UTF-16 code units.
 
@@ -121,7 +123,7 @@ backend/app/       FastAPI, configuration, SQLite initialization
   llm/             Provider adapters, deterministic mock, versioned prompts
   evidence/        Exact quotation checker (Q only)
 backend/tests/     Isolated backend tests
-frontend/src/      Placeholder and component tests
+frontend/src/      Monochrome page, analysis workspace, component tests
 scripts/dev.sh     Development server supervisor
 docs/DECISIONS.md  Foundation choices and limitations
 AGENTS.md          Phased working rules

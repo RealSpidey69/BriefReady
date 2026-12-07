@@ -6,7 +6,10 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     allowedHosts: ['.preview.chatgpt.site'],
-    proxy: { '/health': 'http://127.0.0.1:8004' },
+    proxy: {
+      '/health': 'http://127.0.0.1:8004',
+      '/sessions': 'http://127.0.0.1:8004',
+    },
   },
   test: {
     environment: 'jsdom',

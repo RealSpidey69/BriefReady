@@ -1,110 +1,272 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import HealthStatus from './components/HealthStatus';
+import Workspace from './components/Workspace';
+import Arrow from './components/Arrow';
 
-type Health = 'checking' | 'healthy' | 'unavailable';
+const faqs = [
+  [
+    'What does Confirmed mean?',
+    'The proposed item has an exact quotation in your request. It is still a proposal, not an approved commitment. A matching quotation alone does not prove the interpretation is correct.',
+  ],
+  [
+    'Does BriefReady fill in the gaps?',
+    'No. Unstated decisions stay Missing, and vague wording stays Unclear. You decide what belongs in the project.',
+  ],
+  [
+    'Where is my request processed?',
+    'The default mock provider runs locally. If the server is configured with OpenAI or Claude, your request is sent to that provider. The analysis identifies which provider was used.',
+  ],
+  [
+    'Can I generate an approved brief yet?',
+    'Not yet. Capture and initial analysis are available. The clarification loop, editable briefs, and approved project plans are planned for later phases.',
+  ],
+];
 
 export default function App() {
-  const [health, setHealth] = useState<Health>('checking');
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    let active = true;
-    const timeout = setTimeout(() => controller.abort(), 5000);
-    async function check() {
-      try {
-        const response = await fetch('/health', { signal: controller.signal });
-        if (!response.ok) throw new Error('Health request failed');
-        const data: unknown = await response.json();
-        if (
-          !data ||
-          typeof data !== 'object' ||
-          !('status' in data) ||
-          data.status !== 'ok' ||
-          !('database' in data) ||
-          data.database !== 'ok'
-        )
-          throw new Error('Invalid health response');
-        if (active) setHealth('healthy');
-      } catch {
-        if (active) setHealth('unavailable');
-      } finally {
-        clearTimeout(timeout);
-      }
-    }
-    void check();
-    return () => {
-      active = false;
-      clearTimeout(timeout);
-      controller.abort();
-    };
-  }, [attempt]);
-
-  const messages = {
-    checking: 'Checking connection…',
-    healthy: 'Backend and database are healthy',
-    unavailable: 'Unable to reach a healthy backend',
-  };
-
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [exampleVersion, setExampleVersion] = useState(0);
   return (
-    <div className="min-h-screen bg-[#f5f7f6] text-slate-900">
-      <header className="border-b border-slate-200 bg-white px-6 py-5 sm:px-12">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4">
-          <span className="text-lg font-semibold">
-            BriefReady<span className="text-emerald-700">.</span>
-          </span>
-          <span className="text-xs font-medium uppercase tracking-widest text-slate-500">
-            Phase 00 / Foundation
-          </span>
-        </div>
-      </header>
-      <main className="mx-auto max-w-5xl px-6 py-20 sm:px-12 sm:py-28">
-        <p className="mb-5 text-xs font-semibold uppercase tracking-widest text-emerald-800">
-          Development workspace
-        </p>
-        <h1 className="text-4xl font-semibold leading-tight sm:text-5xl">
-          A foundation for clarity.
-        </h1>
-        <p className="mt-6 max-w-lg text-lg leading-8 text-slate-600">
-          The BriefReady foundation is running. This placeholder checks the
-          connection between the frontend, API, and database.
-        </p>
-        <section
-          aria-labelledby="connection-title"
-          className="mt-12 max-w-xl rounded-lg border border-slate-200 bg-white p-6"
-        >
-          <h2 id="connection-title" className="text-sm font-semibold">
-            System connection
-          </h2>
-          <p
-            role="status"
-            className="mt-4 flex items-start gap-3 text-sm text-slate-700"
-          >
-            <span
-              aria-hidden="true"
-              className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${health === 'healthy' ? 'bg-emerald-600' : health === 'unavailable' ? 'bg-red-600' : 'bg-amber-500'}`}
-            />
-            {messages[health]}
-          </p>
-          {health === 'unavailable' && (
-            <p className="mt-3 text-sm text-slate-600">
-              Check that the API is running, then try again.
-            </p>
-          )}
+    <>
+      <a className="skip-link" href="#workspace">
+        Skip to workspace
+      </a>
+      <header className="nav">
+        <div className="wrap nav-inner">
+          <a className="brand" href="#top" aria-label="BriefReady home">
+            <span className="brand-mark" aria-hidden="true">
+              b.
+            </span>
+            BriefReady
+          </a>
+          <nav aria-label="Primary" className="desktop-nav">
+            <a href="#method">The approach</a>
+            <a href="#workspace">Workspace</a>
+            <a href="#faq">Questions</a>
+          </nav>
+          <a className="button small" href="#workspace">
+            Start with a request <Arrow />
+          </a>
           <button
-            disabled={health === 'checking'}
-            onClick={() => {
-              setHealth('checking');
-              setAttempt((value) => value + 1);
-            }}
-            className="mt-6 rounded-md border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700 disabled:opacity-50"
+            className="menu-toggle"
+            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={menuOpen}
+            aria-controls="mobile-menu"
+            onClick={() => setMenuOpen(!menuOpen)}
           >
-            Check again
+            {menuOpen ? 'Close' : 'Menu'}
           </button>
+        </div>
+        {menuOpen && (
+          <nav id="mobile-menu" aria-label="Mobile" className="mobile-nav">
+            {[
+              ['#method', 'The approach'],
+              ['#workspace', 'Workspace'],
+              ['#faq', 'Questions'],
+            ].map(([href, text]) => (
+              <a href={href} key={href} onClick={() => setMenuOpen(false)}>
+                {text}
+              </a>
+            ))}
+          </nav>
+        )}
+      </header>
+      <main>
+        <section className="hero blueprint" id="top">
+          <span className="registration" aria-hidden="true">
+            +
+          </span>
+          <div className="wrap hero-grid">
+            <div className="hero-copy">
+              <p className="eyebrow">
+                <span className="tag">EARLY BUILD</span> A clearer starting
+                point.
+              </p>
+              <h1>
+                <span>Good work.</span>
+                <span>Starts with</span>
+                <span>
+                  clear scope<span className="muted-dot">.</span>
+                </span>
+              </h1>
+              <p className="lede">
+                Turn a vague client request into facts you can trace and
+                decisions you still need to make.
+              </p>
+              <div className="actions">
+                <a className="button" href="#workspace">
+                  Analyse your request <Arrow />
+                </a>
+                <a
+                  className="button ghost"
+                  href="#workspace"
+                  onClick={() => setExampleVersion((value) => value + 1)}
+                >
+                  Try the example <Arrow />
+                </a>
+              </div>
+              <p className="fine">
+                Your words are the source. Your judgment is the authority.
+              </p>
+            </div>
+            <figure className="example-figure">
+              <figcaption className="mono figure-label">
+                FIG. 01 / FROM VAGUE TO VISIBLE
+              </figcaption>
+              <div className="example-sheet">
+                <div className="sheet-bar">
+                  <span className="mono">REQUEST / 001</span>
+                  <span className="tag">ILLUSTRATIVE EXAMPLE</span>
+                </div>
+                <blockquote>
+                  “Build a <span className="underlined">modern</span> website{' '}
+                  <span className="underlined">quickly</span>.”
+                </blockquote>
+                <div className="sample-counts">
+                  {[
+                    ['01', 'Confirmed'],
+                    ['02', 'Unclear'],
+                    ['03', 'Missing'],
+                  ].map(([n, label]) => (
+                    <div key={n}>
+                      <strong>{n}</strong>
+                      <span>{label}</span>
+                    </div>
+                  ))}
+                </div>
+                {[
+                  ['✓', 'Website', '“website”', 'Confirmed'],
+                  ['?', 'Visual style', '“modern”', 'Unclear'],
+                  ['–', 'Page list', 'No source evidence', 'Missing'],
+                ].map(([symbol, label, quote, status]) => (
+                  <div className="sample-row" key={label}>
+                    <span className="status-symbol" aria-hidden="true">
+                      {symbol}
+                    </span>
+                    <span>
+                      {label}
+                      <small>{quote}</small>
+                    </span>
+                    <span className={`badge ${status.toLowerCase()}`}>
+                      {status}
+                    </span>
+                  </div>
+                ))}
+                <div className="sheet-bottom mono">
+                  <span>PROPOSALS, NOT COMMITMENTS</span>
+                  <Arrow />
+                </div>
+              </div>
+              <p className="figure-note mono">
+                EXACT WORDS. VISIBLE GAPS. HUMAN DECISIONS.
+              </p>
+            </figure>
+          </div>
+          <div className="wrap">
+            <div className="principles">
+              {[
+                ['01', 'Capture the original'],
+                ['02', 'Check the evidence'],
+                ['03', 'Keep decisions human'],
+              ].map(([n, title]) => (
+                <div key={n}>
+                  <span className="mono">{n} /</span>
+                  <span>{title}</span>
+                </div>
+              ))}
+            </div>
+          </div>
         </section>
-        <p className="mt-8 text-sm text-slate-500">
-          Foundation only. Project workflows will arrive in later phases.
-        </p>
+        <section className="method wrap" id="method">
+          <div>
+            <p className="mono muted">THE APPROACH / LESS GUESSWORK</p>
+            <h2>
+              Clarity before
+              <br />
+              commitment.
+            </h2>
+          </div>
+          <div className="method-rows">
+            {[
+              [
+                '01',
+                'Keep the original intact.',
+                'Start with the client’s own words. The source request is preserved exactly as written.',
+              ],
+              [
+                '02',
+                'Separate facts from gaps.',
+                'See what is stated, what is vague, and which decisions have not been supplied.',
+              ],
+              [
+                '03',
+                'Follow the quotation.',
+                'Inspect exact supporting words and source positions. Every analysis item remains a proposal.',
+              ],
+            ].map(([n, title, description]) => (
+              <article key={n}>
+                <span className="mono muted">{n}</span>
+                <div>
+                  <h3>{title}</h3>
+                  <p>{description}</p>
+                </div>
+                <Arrow />
+              </article>
+            ))}
+          </div>
+        </section>
+        <section className="workspace-section" id="workspace">
+          <div className="wrap">
+            <div className="workspace-heading">
+              <div>
+                <p className="mono">THE WORKSPACE / CAPTURE & ANALYSE</p>
+                <h2>Bring the messy first draft.</h2>
+              </div>
+              <span className="tag">HUMAN REVIEW REQUIRED</span>
+            </div>
+            <Workspace exampleVersion={exampleVersion} />
+          </div>
+        </section>
+        <section className="faq wrap" id="faq">
+          <div>
+            <p className="mono muted">A FEW THINGS TO KNOW</p>
+            <h2>
+              Clear from
+              <br />
+              the start.
+            </h2>
+          </div>
+          <div>
+            {faqs.map(([question, answer]) => (
+              <details key={question}>
+                <summary>
+                  {question}
+                  <span aria-hidden="true">+</span>
+                </summary>
+                <p>{answer}</p>
+              </details>
+            ))}
+          </div>
+        </section>
       </main>
-    </div>
+      <footer>
+        <div className="wrap">
+          <div className="footer-top">
+            <a className="brand" href="#top">
+              <span className="brand-mark" aria-hidden="true">
+                b.
+              </span>
+              BriefReady
+            </a>
+            <p>The AI proposes. People decide.</p>
+            <a href="#workspace">Back to workspace ↑</a>
+          </div>
+          <HealthStatus />
+          <div className="footer-bottom mono">
+            <span>BUILT FOR THE CONVERSATION BEFORE THE PROJECT.</span>
+            <span>CAPTURE / ANALYSE / REVIEW</span>
+          </div>
+        </div>
+      </footer>
+    </>
   );
 }

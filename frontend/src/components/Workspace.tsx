@@ -1,0 +1,299 @@
+import { useEffect, useRef, useState } from 'react';
+import Arrow from './Arrow';
+
+type Item = {
+  id: string;
+  label: string;
+  classification: 'Confirmed' | 'Unclear' | 'Missing';
+  quotation: string | null;
+  start: number | null;
+  end: number | null;
+  needs_review: boolean;
+};
+type Analysis = {
+  provider: string;
+  items: Item[];
+  status: string;
+  review_reasons: string[];
+};
+const example = 'Build a modern website quickly.';
+
+async function request<T>(url: string, options?: RequestInit): Promise<T> {
+  const response = await fetch(url, {
+    ...options,
+    signal: AbortSignal.timeout(125000),
+  });
+  if (!response.ok) {
+    if (response.status === 422)
+      throw new Error(
+        'This request exceeds the server’s input limit or contains invalid text. Shorten it and try again.',
+      );
+    if (response.status === 404)
+      throw new Error(
+        'This session is no longer available. Delete the local session to start again.',
+      );
+    throw new Error('The request could not be completed. Please try again.');
+  }
+  return response.json();
+}
+
+export default function Workspace({
+  exampleVersion,
+}: {
+  exampleVersion: number;
+}) {
+  const [text, setText] = useState('');
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [result, setResult] = useState<Analysis | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [filter, setFilter] = useState('All');
+  const usedExample = useRef(0);
+  useEffect(() => {
+    if (exampleVersion !== usedExample.current) {
+      usedExample.current = exampleVersion;
+      if (!sessionId && !busy) setText(example);
+    }
+  }, [exampleVersion, sessionId, busy]);
+
+  async function analyse() {
+    setBusy(true);
+    setError('');
+    try {
+      let id = sessionId;
+      if (!id) {
+        const created = await request<{ session: { id: string } }>(
+          '/sessions',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ original_request: text }),
+          },
+        );
+        id = created.session.id;
+        setSessionId(id);
+      }
+      const analysis = await request<Analysis>(`/sessions/${id}/analyse`, {
+        method: 'POST',
+      });
+      if (
+        !Array.isArray(analysis.items) ||
+        typeof analysis.provider !== 'string'
+      )
+        throw new Error(
+          'The server returned an unexpected result. Please retry.',
+        );
+      setResult(analysis);
+      setFilter('All');
+    } catch (e) {
+      setError(
+        e instanceof Error &&
+          e.name !== 'TimeoutError' &&
+          e.name !== 'TypeError'
+          ? e.message
+          : 'The connection was interrupted. Try again; your request is still here.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reset() {
+    setBusy(true);
+    setError('');
+    try {
+      if (sessionId) {
+        const response = await fetch(`/sessions/${sessionId}`, {
+          method: 'DELETE',
+          signal: AbortSignal.timeout(10000),
+        });
+        if (!response.ok && response.status !== 404) throw new Error();
+      }
+      setSessionId(null);
+      setResult(null);
+      setText('');
+      setFilter('All');
+    } catch {
+      setError('The session could not be deleted. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const visible =
+    result?.items.filter(
+      (item) => filter === 'All' || item.classification === filter,
+    ) ?? [];
+  return (
+    <div className="workbench">
+      <div className="capture-panel">
+        <div className="panel-label mono">
+          <span>01 / ORIGINAL REQUEST</span>
+          <span>{sessionId ? 'PRESERVED' : 'YOUR WORDS'}</span>
+        </div>
+        <label htmlFor="request">What did the client ask for?</label>
+        <p className="capture-help">
+          Paste the request exactly as you received it.
+        </p>
+        <textarea
+          id="request"
+          value={text}
+          readOnly={!!sessionId}
+          disabled={busy}
+          onChange={(event) => setText(event.target.value)}
+          placeholder="“Build a modern website quickly.”"
+          maxLength={20000}
+          rows={8}
+          aria-describedby="processing-note"
+        />
+        <div className="input-meta">
+          <button
+            disabled={busy || !!sessionId}
+            onClick={() => setText(example)}
+          >
+            Use the example <Arrow />
+          </button>
+          <span className="mono">{text.length.toLocaleString()} / 20,000</span>
+        </div>
+        <p className="processing-note" id="processing-note">
+          Default processing is local. If a live AI provider is configured, your
+          text is sent to it. The result identifies the provider used.
+        </p>
+        <div className="capture-actions">
+          <button
+            className="button"
+            disabled={busy || !text.trim() || !!result?.items.length}
+            onClick={() => void analyse()}
+          >
+            {busy
+              ? 'Working…'
+              : sessionId && !result?.items.length
+                ? 'Retry analysis'
+                : 'Analyse request'}
+            <Arrow />
+          </button>
+          {sessionId && (
+            <button
+              className="text-button"
+              disabled={busy}
+              onClick={() => void reset()}
+            >
+              Delete session
+            </button>
+          )}
+        </div>
+        {sessionId && (
+          <p className="fine">
+            The original is locked. Delete this session to begin a new request.
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+      </div>
+      <div className="analysis-panel" aria-busy={busy} aria-live="polite">
+        <div className="panel-label mono">
+          <span>02 / WHAT WE KNOW</span>
+          <span>{result ? 'PROPOSED' : 'AWAITING REQUEST'}</span>
+        </div>
+        {busy && (
+          <div className="working" role="status">
+            Checking the request and its evidence…
+          </div>
+        )}
+        {!result && !busy && (
+          <div className="empty-state">
+            <div className="empty-symbol" aria-hidden="true">
+              <span>“</span>
+              <div />
+              <div />
+              <div />
+            </div>
+            <h3>
+              Start with the words.
+              <br />
+              Find what’s between them.
+            </h3>
+            <p>
+              Your analysis will separate stated facts, vague wording, and
+              missing decisions.
+            </p>
+            <span className="mono">NO ASSUMPTIONS ADDED.</span>
+          </div>
+        )}
+        {result && (
+          <>
+            <div className="result-top">
+              <h3>Your initial analysis</h3>
+              <span className="tag">
+                {result.provider === 'mock'
+                  ? 'LOCAL MOCK'
+                  : result.provider.toUpperCase()}
+              </span>
+            </div>
+            <p className="result-note">
+              Proposals only. Exact quotations show text presence, not semantic
+              validation or approval.
+            </p>
+            {!result.items.length ? (
+              <div className="error" role="alert">
+                The analysis needs human review and returned no items. You can
+                retry.
+              </div>
+            ) : (
+              <>
+                <div className="filters" aria-label="Filter analysis">
+                  {['All', 'Confirmed', 'Unclear', 'Missing'].map((name) => (
+                    <button
+                      aria-pressed={filter === name}
+                      key={name}
+                      onClick={() => setFilter(name)}
+                    >
+                      {name}
+                      <span>
+                        {name === 'All'
+                          ? result.items.length
+                          : result.items.filter(
+                              (item) => item.classification === name,
+                            ).length}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                <div className="results">
+                  {visible.map((item) => (
+                    <article className="result-item" key={item.id}>
+                      <div>
+                        <h4>{item.label}</h4>
+                        <span
+                          className={`badge ${item.classification.toLowerCase()}`}
+                        >
+                          {item.classification}
+                        </span>
+                      </div>
+                      {item.quotation ? (
+                        <blockquote>
+                          “{item.quotation}”
+                          <cite className="mono">
+                            SOURCE CHARACTERS {item.start}–{item.end}
+                          </cite>
+                        </blockquote>
+                      ) : (
+                        <p className="no-evidence">
+                          No source evidence. To be confirmed.
+                        </p>
+                      )}
+                      {item.needs_review && <small>Human review needed</small>}
+                    </article>
+                  ))}
+                </div>
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

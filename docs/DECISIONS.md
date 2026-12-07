@@ -40,3 +40,11 @@
 - Store the first schema-valid initial analysis atomically with its items and an audit snapshot. Repeat requests return that historical snapshot, preventing duplicates and preserving user edits. A competing save observes the first committed snapshot. Failed runs remain retryable. This intentionally does not implement the Phase 4 adaptive loop.
 - Optional review fields in stored item JSON use defaults for existing records, so SQLite stays at schema version 1. Editing an item clears its cached Q result and marks it for revalidation.
 - Tests use deterministic/scripted mock providers and mocked HTTP transports. A fixture blocks actual HTTP transport and clears real provider selection/keys. Live provider execution and output quality are unverified in this phase.
+
+## User-requested UI adaptation after Phase 2
+
+- The user supplied a self-contained Vault banking landing page and requested it for the UI. Adapt its monochrome palette, blueprint grid, split hero, bordered example sheet, numbered sections, typography, restrained reveal animation, and FAQ treatment to BriefReady.
+- Replace banking claims, balances, pricing, testimonials, and compliance badges with actual BriefReady behavior. The hero illustration is explicitly labeled as an example and uses the documented golden case; it is not live session data.
+- Connect the new workspace only to existing session capture, initial analysis, and deletion endpoints. This is a user-requested UI exception to the phased frontend schedule, not implementation of the Phase 3 evidence pipeline or Phase 5 brief workflow.
+- Keep quotation evidence, provider identity, and proposed status visible. Monochrome classifications use words, solid fills, and border patterns. Use native FAQ disclosures, labeled controls, mobile navigation, visible focus states, and reduced-motion CSS.
+- Browser state remains in memory for this iteration; sessions are retained server-side after a reload. Explicit deletion removes a session. Failed analysis retains the session for retry; failed deletion retains the displayed result. No authentication or session browser has been added.

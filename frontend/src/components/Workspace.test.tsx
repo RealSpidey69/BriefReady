@@ -1,0 +1,109 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import Workspace from './Workspace';
+
+const result = {
+  provider: 'mock',
+  status: 'needs_review',
+  review_reasons: [],
+  items: [
+    {
+      id: '1',
+      label: 'Website',
+      classification: 'Confirmed',
+      quotation: 'website',
+      start: 15,
+      end: 22,
+      needs_review: false,
+    },
+    {
+      id: '2',
+      label: 'Pages',
+      classification: 'Missing',
+      quotation: null,
+      start: null,
+      end: null,
+      needs_review: true,
+    },
+  ],
+};
+const response = (body: unknown) => ({ ok: true, json: async () => body });
+
+describe('analysis workspace', () => {
+  it('captures verbatim, filters proposals, locks the source, and deletes the session', async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(response({ session: { id: 's1' } }))
+      .mockResolvedValueOnce(response(result))
+      .mockResolvedValueOnce({ ok: true, status: 204 });
+    vi.stubGlobal('fetch', fetcher);
+    render(<Workspace exampleVersion={0} />);
+    const input = screen.getByLabelText('What did the client ask for?');
+    expect(
+      screen.getByRole('button', { name: 'Analyse request' }),
+    ).toBeDisabled();
+    fireEvent.change(input, {
+      target: { value: '  Build a modern website quickly.\n' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Analyse request' }));
+    await screen.findByText('Your initial analysis');
+    expect(JSON.parse(fetcher.mock.calls[0][1].body).original_request).toBe(
+      '  Build a modern website quickly.\n',
+    );
+    expect(input).toHaveAttribute('readonly');
+    expect(screen.getByText('LOCAL MOCK')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Missing 1' }));
+    expect(
+      screen.queryByRole('heading', { name: 'Website' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText('No source evidence. To be confirmed.'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete session' }));
+    await waitFor(() => expect(input).toHaveValue(''));
+    expect(fetcher.mock.calls[2][0]).toBe('/sessions/s1');
+    expect(fetcher.mock.calls[2][1].method).toBe('DELETE');
+    expect(input).not.toHaveAttribute('readonly');
+  });
+
+  it('retries analysis after failure without recapturing or discarding text', async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(response({ session: { id: 's1' } }))
+      .mockRejectedValueOnce(new TypeError('offline'))
+      .mockResolvedValueOnce(response(result));
+    vi.stubGlobal('fetch', fetcher);
+    render(<Workspace exampleVersion={1} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Analyse request' }));
+    await screen.findByRole('alert');
+    expect(screen.getByLabelText('What did the client ask for?')).toHaveValue(
+      'Build a modern website quickly.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Retry analysis' }));
+    await screen.findByText('Your initial analysis');
+    expect(fetcher.mock.calls.map((call) => call[0])).toEqual([
+      '/sessions',
+      '/sessions/s1/analyse',
+      '/sessions/s1/analyse',
+    ]);
+  });
+
+  it('keeps the result and session when deletion fails', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(response({ session: { id: 's1' } }))
+        .mockResolvedValueOnce(response(result))
+        .mockResolvedValueOnce({ ok: false, status: 500 }),
+    );
+    render(<Workspace exampleVersion={1} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Analyse request' }));
+    await screen.findByText('Your initial analysis');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete session' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'could not be deleted',
+    );
+    expect(screen.getByText('Your initial analysis')).toBeInTheDocument();
+  });
+});
