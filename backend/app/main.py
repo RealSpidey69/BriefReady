@@ -4,8 +4,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
+from app.api.sessions import session_router
 from app.config import Settings
 from app.db import check_database, initialize_database
+from app.services.storage import Storage
 
 
 class HealthResponse(BaseModel):
@@ -22,6 +24,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         yield
 
     application = FastAPI(title=configuration.app_name, lifespan=lifespan)
+    application.include_router(
+        session_router(Storage(configuration.resolved_database_path))
+    )
 
     @application.get("/health", response_model=HealthResponse)
     def health() -> HealthResponse:

@@ -15,7 +15,7 @@ def test_health_initializes_sqlite(tmp_path: Path):
         assert response.json() == {"status": "ok", "database": "ok"}
         with sqlite3.connect(database) as connection:
             assert connection.execute("PRAGMA integrity_check").fetchone() == ("ok",)
-            assert connection.execute("SELECT name FROM sqlite_master").fetchall() == []
+            assert connection.execute("PRAGMA user_version").fetchone() == (1,)
 
 
 def test_health_reports_missing_database(tmp_path: Path):

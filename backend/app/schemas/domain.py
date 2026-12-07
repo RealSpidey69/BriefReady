@@ -1,0 +1,143 @@
+from datetime import UTC, datetime
+from enum import StrEnum
+from typing import Annotated, Self
+from uuid import uuid4
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+Text = Annotated[str, Field(min_length=1)]
+
+
+def now() -> datetime:
+    return datetime.now(UTC)
+
+
+class SourceType(StrEnum):
+    CLIENT_REQUEST = "client_request"
+    CLIENT_RESPONSE = "client_response"
+    RESEARCH = "research"
+    AI_PROPOSAL = "ai_proposal"
+
+
+class Classification(StrEnum):
+    CONFIRMED = "Confirmed"
+    UNCLEAR = "Unclear"
+    MISSING = "Missing"
+
+
+class ApprovalStatus(StrEnum):
+    PROPOSED = "proposed"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    DEFERRED = "deferred"
+
+
+class Record(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    id: Text = Field(default_factory=lambda: str(uuid4()))
+    created_at: datetime = Field(default_factory=now)
+    updated_at: datetime = Field(default_factory=now)
+
+
+class Session(Record):
+    title: str = "Untitled session"
+
+
+class SessionRecord(Record):
+    session_id: Text
+
+
+class SourceDocument(SessionRecord):
+    source_type: SourceType
+    text: Text
+
+
+class Approvable(SessionRecord):
+    approval_status: ApprovalStatus = ApprovalStatus.PROPOSED
+
+
+class Item(Approvable):
+    type: Text
+    label: Text
+    classification: Classification
+    quotation: str | None = None
+    start: int | None = Field(default=None, ge=0)
+    end: int | None = Field(default=None, ge=0)
+    source_type: SourceType
+    source_document_id: str | None = None
+
+    @model_validator(mode="after")
+    def evidence_shape(self) -> Self:
+        positions = (self.start, self.end)
+        if any(value is not None for value in positions):
+            if self.start is None or self.end is None or self.end <= self.start:
+                raise ValueError("Offsets must be a non-empty start/end pair")
+            if not self.quotation or not self.source_document_id:
+                raise ValueError("Offsets require a quotation and source document")
+        if self.quotation and (
+            self.start is None or self.end is None or not self.source_document_id
+        ):
+            raise ValueError("Quotation requires offsets and a source document")
+        if (
+            self.source_type in (SourceType.RESEARCH, SourceType.AI_PROPOSAL)
+            and self.classification == Classification.CONFIRMED
+            and self.approval_status != ApprovalStatus.APPROVED
+        ):
+            raise ValueError("Research and AI proposals need approval to be Confirmed")
+        return self
+
+
+class Question(SessionRecord):
+    text: Text
+    item_id: str | None = None
+    priority: int = Field(default=0, ge=0)
+    status: str = Field(default="open", pattern="^(open|resolved|deferred|rejected)$")
+
+
+class Answer(SessionRecord):
+    question_id: Text
+    source_document_id: str | None = None
+    text: str = ""
+    action: str = Field(pattern="^(accept|edit|reject|defer)$")
+
+
+class Brief(Approvable):
+    content: str = ""
+
+
+class ChecklistEntry(Approvable):
+    brief_id: Text
+    item_id: str | None = None
+    label: Text
+    checked: bool = False
+
+
+class Milestone(Approvable):
+    brief_id: Text
+    title: Text
+    expected_output: str = ""
+
+
+class AcceptanceCriterion(Approvable):
+    brief_id: Text
+    milestone_id: str | None = None
+    text: Text
+
+
+class AuditEvent(SessionRecord):
+    action: Text
+    entity_type: Text
+    entity_id: Text
+    actor: Text
+    details: dict[str, str] = Field(default_factory=dict)
+
+
+class SessionCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    original_request: str = Field(min_length=1, max_length=100_000)
+    title: str = Field(default="Untitled session", max_length=200)
+
+
+class SessionDetail(BaseModel):
+    session: Session
+    original_request: SourceDocument
