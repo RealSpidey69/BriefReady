@@ -1,6 +1,6 @@
 # BriefReady
 
-Phase 2 text analysis for an evidence-linked project brief tool. The backend captures requests and proposes Confirmed, Unclear, and Missing items with exact quotation checks. Claude, OpenAI, and a deterministic mock provider share a validated JSON interface. The frontend adapts the supplied Vault design into a monochrome BriefReady page with a working capture/analysis workspace. Semantic evidence validation, clarification, brief generation, and planning workflows are not implemented yet.
+Phase 3 evidence validation for an evidence-linked project brief tool. The backend captures requests, proposes Confirmed/Unclear/Missing items, and validates evidence through Q / cosine retrieval / entailment / human approval. Claude, OpenAI, and deterministic mocks share validated interfaces. The frontend adapts the supplied Vault design into a monochrome capture/analysis workspace with diagnostic validation. Clarification, brief generation, and planning workflows are not implemented yet.
 
 ## Requirements
 
@@ -79,7 +79,44 @@ In the browser, choose **Try the example** or paste your request in the workspac
 
 The response includes `provider`, `prompt_version`, `attempts`, `status`, `items`, and `review_reasons`. Each item includes `quote_valid` (Q), the exact quotation and character offsets when valid, and review reasons. Failed quotations are retained only as untrusted `proposed_quotation`; verified quotation, source link, and offsets stay empty. Failed-Q Confirmed proposals become Unclear. Missing decisions have no source evidence. Offsets count Unicode characters, not UTF-16 code units.
 
-Q checks literal text presence only; a matching quote does not prove the label is supported or approved. Semantic checks belong to Phase 3. Vague wording and common injection patterns are conservatively flagged, but pattern checks do not guarantee detection of every ambiguous or malicious input.
+Q checks literal text presence only; a matching quote does not prove the label is supported or approved. Use the separate evidence validation endpoint for semantic checks and approval gating. Vague wording and common injection patterns are conservatively flagged, but pattern checks do not guarantee detection of every ambiguous or malicious input.
+
+## Validate evidence (Phase 3)
+
+After analysis, choose **Validate evidence** in the workspace, or call:
+
+```sh
+curl --fail -X POST http://127.0.0.1:8004/sessions/SESSION_ID/validate
+```
+
+The response contains per-item `pass` / `needs_review`, reasons, Q, H, P(E), diagnostic score, threshold, retrieved candidates, checked source IDs, and configured backend labels. `eligible_item_ids` includes only passing items. The golden example remains in review because it has no human approvals. Validation never changes approval status or grants commitments. The HTTP approval and clarification workflows are not implemented yet.
+
+The pipeline checks Q and stored offsets first, retrieves candidate spans with NumPy cosine, then evaluates the complete supporting document and every verified client source for contradictions before applying H. Similarity never substitutes for Q or entailment. Research, AI proposals, unverified responses, and other sessions are excluded as evidence. H requires an approved item and an explicit, current human approval audit event. A source response is usable only after internal `Storage.verify_response(source_id, actor="reviewer")`; original user-captured requests are eligible automatically. Verification and approval are internal service actions, not authenticated identity claims.
+
+`V = Q × H × P(E)` and the default threshold **0.90** are **illustrative diagnostics, not validated probabilities**. Neutral, contradiction, missing/unverified evidence, open review flags, no approval, component errors, or a session change during validation all force review regardless of score. Validation is a read-only snapshot; consumers must revalidate current state before using an item in a future approved brief. No brief exporter exists yet.
+
+Default `EVIDENCE_BACKEND=mock` uses deterministic English rules and hashed word vectors with real NumPy cosine. These make tests and local demos reproducible; they do not establish real-world NLI accuracy. Optional local model adapters are lazy and require:
+
+```sh
+.venv/bin/python -m pip install -e './backend[evidence]'
+```
+
+Configure `.env` and restart the backend:
+
+```dotenv
+EVIDENCE_BACKEND=hf
+EVIDENCE_THRESHOLD=0.90
+EVIDENCE_EMBEDDING_MODEL=sentence-transformers/all-MiniLM-L6-v2
+EVIDENCE_NLI_MODEL=cross-encoder/nli-MiniLM2-L6-H768
+EVIDENCE_LOCAL_ONLY=true
+EVIDENCE_LLM_FALLBACK=false
+```
+
+With local-only mode, model weights must already exist in the Hugging Face cache; missing weights route items to review. Set `EVIDENCE_LOCAL_ONLY=false` explicitly to allow the model libraries to download them. Remote model code is disabled. The NLI adapter reads label names from model config and refuses unknown mappings or context exceeding its token limit, rather than silently truncating. Session validation also fails closed above 32 eligible source documents, 20,000 characters per document, or 2,000 retrieval spans.
+
+To enable an LLM fallback for local NLI errors, set `EVIDENCE_LLM_FALLBACK=true` and configure a live `LLM_PROVIDER` and its key. This opt-in may send the full verified source context and proposed claim to that provider. Neutral and contradiction judgments do not trigger fallback. A missing embedding model still fails retrieval; NLI fallback cannot bypass that step. LLM output is schema-validated with one retry. With no live provider, fallback fails into review.
+
+Tests exercise the local model adapters with stubbed libraries and the LLM adapters with mocked HTTP. Actual model weights and live provider inference have not been run or benchmarked. The optional model dependencies are not required by the default test suite.
 
 The first schema-valid analysis is stored atomically as an immutable audit snapshot alongside its items. Repeating the endpoint returns that snapshot, including any unresolved items, without new provider calls or duplicate records. It is the initial analysis, not a view of later user edits. Failed schema/provider attempts are audited with no items and can be retried by calling the endpoint again. The adaptive reanalysis loop belongs to Phase 4.
 
@@ -121,7 +158,7 @@ backend/app/       FastAPI, configuration, SQLite initialization
   models/          SQLite table and relationship definitions
   services/        Transactional CRUD, approvals, audit records
   llm/             Provider adapters, deterministic mock, versioned prompts
-  evidence/        Exact quotation checker (Q only)
+  evidence/        Q, candidate retrieval, NLI adapters, diagnostic score, pipeline
 backend/tests/     Isolated backend tests
 frontend/src/      Monochrome page, analysis workspace, component tests
 scripts/dev.sh     Development server supervisor

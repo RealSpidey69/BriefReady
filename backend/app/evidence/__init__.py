@@ -1,1 +1,1 @@
-"""Exact quotation checking. Semantic validation belongs to Phase 3."""
+"""Q, candidate retrieval, entailment, and explicit human-approval gating."""

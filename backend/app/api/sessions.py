@@ -1,13 +1,24 @@
 from fastapi import APIRouter, HTTPException, Response
 
+from app.evidence.types import SessionValidation
 from app.schemas.analysis import AnalysisResult
 from app.schemas.domain import Session, SessionCreate, SessionDetail
 from app.services.analysis import AnalysisInputError, Analyzer
 from app.services.storage import NotFoundError, Storage
+from app.services.validation import Validator
 
 
-def session_router(storage: Storage, analyzer: Analyzer) -> APIRouter:
+def session_router(
+    storage: Storage, analyzer: Analyzer, validator: Validator
+) -> APIRouter:
     router = APIRouter(prefix="/sessions", tags=["sessions"])
+
+    @router.post("/{session_id}/validate", response_model=SessionValidation)
+    def validate(session_id: str):
+        try:
+            return validator.validate_session(session_id)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail="Session not found") from error
 
     @router.post("", response_model=SessionDetail, status_code=201)
     def create_session(request: SessionCreate):

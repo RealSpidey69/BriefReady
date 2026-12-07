@@ -30,6 +30,49 @@ const result = {
 const response = (body: unknown) => ({ ok: true, json: async () => body });
 
 describe('analysis workspace', () => {
+  it('labels validation as illustrative and keeps unapproved items in review', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(response({ session: { id: 's1' } }))
+        .mockResolvedValueOnce(response(result))
+        .mockResolvedValueOnce(
+          response({
+            results: [
+              {
+                item_id: '1',
+                status: 'needs_review',
+                reasons: ['human_approval_required'],
+                q: 1,
+                h: 0,
+                p_entailment: 1,
+                score: 0,
+                threshold: 0.9,
+                embedding_backend: 'mock',
+                entailment_backend: 'mock',
+              },
+            ],
+          }),
+        ),
+    );
+    render(<Workspace exampleVersion={1} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Analyse request' }));
+    await screen.findByText('Your initial analysis');
+    fireEvent.click(screen.getByRole('button', { name: 'Validate evidence' }));
+    expect(
+      await screen.findByText('human approval required'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Illustrative diagnostic, not a validated probability/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Diagnostic 0.00 \/ threshold 0.90/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Approve' }),
+    ).not.toBeInTheDocument();
+  });
   it('captures verbatim, filters proposals, locks the source, and deletes the session', async () => {
     const fetcher = vi
       .fn()

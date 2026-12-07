@@ -10,6 +10,9 @@ def offline_providers(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "")
     monkeypatch.delenv("LLM_MODEL", raising=False)
     monkeypatch.setenv("ANALYSIS_MAX_CHARS", "20000")
+    monkeypatch.setenv("EVIDENCE_BACKEND", "mock")
+    monkeypatch.setenv("EVIDENCE_LLM_FALLBACK", "false")
+    monkeypatch.setenv("EVIDENCE_THRESHOLD", "0.90")
 
     def deny_network(*args, **kwargs):
         raise AssertionError("Real HTTP requests are forbidden in tests")

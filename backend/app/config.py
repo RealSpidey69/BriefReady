@@ -18,6 +18,12 @@ class Settings(BaseSettings):
     llm_model: str | None = None
     llm_timeout_seconds: float = Field(default=30, gt=0, le=120)
     analysis_max_chars: int = Field(default=20_000, ge=1, le=100_000)
+    evidence_threshold: float = Field(default=0.90, gt=0, le=1, allow_inf_nan=False)
+    evidence_backend: Literal["mock", "hf"] = "mock"
+    evidence_embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
+    evidence_nli_model: str = "cross-encoder/nli-MiniLM2-L6-H768"
+    evidence_local_only: bool = True
+    evidence_llm_fallback: bool = False
 
     @property
     def resolved_database_path(self) -> Path:

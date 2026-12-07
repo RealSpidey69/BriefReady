@@ -1,5 +1,22 @@
 @import 'tailwindcss';
 
+.validation-panel {
+  margin-top: 18px;
+}
+.result-item > .evidence-diagnostic {
+  display: block;
+  background: #f4f4f5;
+  padding: 12px;
+  margin-top: 14px;
+  font-size: 11px;
+  line-height: 1.7;
+}
+.evidence-diagnostic ul {
+  list-style: disc;
+  padding-left: 18px;
+  margin-top: 7px;
+}
+
 .arrow {
   display: inline-block;
   vertical-align: middle;

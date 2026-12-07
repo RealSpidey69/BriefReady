@@ -16,6 +16,18 @@ type Analysis = {
   status: string;
   review_reasons: string[];
 };
+type EvidenceCheck = {
+  item_id: string;
+  status: 'pass' | 'needs_review';
+  reasons: string[];
+  q: number;
+  h: number;
+  p_entailment: number;
+  score: number;
+  threshold: number;
+  embedding_backend: string;
+  entailment_backend: string;
+};
 const example = 'Build a modern website quickly.';
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
@@ -45,6 +57,8 @@ export default function Workspace({
   const [text, setText] = useState('');
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [result, setResult] = useState<Analysis | null>(null);
+  const [validation, setValidation] = useState<EvidenceCheck[] | null>(null);
+  const [validating, setValidating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('All');
@@ -111,12 +125,33 @@ export default function Workspace({
       }
       setSessionId(null);
       setResult(null);
+      setValidation(null);
       setText('');
       setFilter('All');
     } catch {
       setError('The session could not be deleted. Please try again.');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function validateEvidence() {
+    if (!sessionId) return;
+    setValidating(true);
+    setError('');
+    setValidation(null);
+    try {
+      const report = await request<{ results: EvidenceCheck[] }>(
+        `/sessions/${sessionId}/validate`,
+        { method: 'POST' },
+      );
+      setValidation(report.results);
+    } catch {
+      setError(
+        'Evidence validation could not finish. The items remain proposals. Please retry.',
+      );
+    } finally {
+      setValidating(false);
     }
   }
 
@@ -175,7 +210,7 @@ export default function Workspace({
           {sessionId && (
             <button
               className="text-button"
-              disabled={busy}
+              disabled={busy || validating}
               onClick={() => void reset()}
             >
               Delete session
@@ -262,6 +297,19 @@ export default function Workspace({
                     </button>
                   ))}
                 </div>
+                <div className="validation-panel">
+                  <button
+                    className="button ghost small"
+                    disabled={busy || validating}
+                    onClick={() => void validateEvidence()}
+                  >
+                    {validating ? 'Validating evidence…' : 'Validate evidence'}
+                  </button>
+                  <p className="result-note">
+                    V = Q × H × P(E). Illustrative diagnostic, not a validated
+                    probability. Validation does not approve items.
+                  </p>
+                </div>
                 <div className="results">
                   {visible.map((item) => (
                     <article className="result-item" key={item.id}>
@@ -286,6 +334,36 @@ export default function Workspace({
                         </p>
                       )}
                       {item.needs_review && <small>Human review needed</small>}
+                      {validation
+                        ?.filter((check) => check.item_id === item.id)
+                        .map((check) => (
+                          <div
+                            className="evidence-diagnostic"
+                            key={check.item_id}
+                          >
+                            <p>
+                              <strong>
+                                {check.status === 'pass'
+                                  ? 'Validation passed'
+                                  : 'Needs review'}
+                              </strong>{' '}
+                              · Diagnostic {check.score.toFixed(2)} / threshold{' '}
+                              {check.threshold.toFixed(2)}
+                            </p>
+                            <p>
+                              Q {check.q} · H {check.h} · P(E){' '}
+                              {check.p_entailment.toFixed(2)} ·{' '}
+                              {check.entailment_backend}
+                            </p>
+                            <ul>
+                              {check.reasons.map((reason) => (
+                                <li key={reason}>
+                                  {reason.replaceAll('_', ' ')}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ))}
                     </article>
                   ))}
                 </div>

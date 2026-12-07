@@ -6,10 +6,11 @@ build-backend = "setuptools.build_meta"
 name = "briefready-backend"
 version = "0.0.1"
 requires-python = ">=3.11"
-dependencies = ["fastapi==0.115.12", "uvicorn==0.34.2", "pydantic==2.11.4", "pydantic-settings==2.9.1", "httpx==0.28.1"]
+dependencies = ["fastapi==0.115.12", "uvicorn==0.34.2", "pydantic==2.11.4", "pydantic-settings==2.9.1", "httpx==0.28.1", "numpy>=1.26,<3"]
 
 [project.optional-dependencies]
 dev = ["pytest==8.3.5", "ruff==0.11.8"]
+evidence = ["sentence-transformers>=3,<6", "transformers>=4.41,<5", "torch>=2.2,<3"]
 
 [tool.setuptools.package-data]
 "app.llm" = ["prompts/*.txt"]

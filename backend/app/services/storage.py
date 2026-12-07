@@ -1,8 +1,10 @@
+import hashlib
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TypeVar
 
+from app.evidence.types import EvidenceSource
 from app.models.tables import RELATIONS, TABLES
 from app.schemas.analysis import AnalysisResult
 from app.schemas.domain import (
@@ -34,6 +36,64 @@ class NotFoundError(LookupError):
 class Storage:
     def __init__(self, path: Path):
         self.path = path
+
+    def verify_response(self, source_id: str, *, actor: str) -> SourceDocument:
+        """Explicit internal human verification; no response workflow is added yet."""
+        if not actor.strip() or actor == "system":
+            raise ValueError("Human actor required")
+        with self.transaction() as connection:
+            source = self._get(connection, SourceDocument, source_id)
+            if source.source_type != SourceType.CLIENT_RESPONSE:
+                raise ValueError("Only client responses can be verified")
+            self._audit(connection, source, "source_verified", actor)
+            self._invalidate_briefs(connection, source.session_id)
+            return source
+
+    def evidence_snapshot(self, session_id: str):
+        with self.transaction() as connection:
+            self._get(connection, Session, session_id)
+            records = {}
+            digest = hashlib.sha256()
+            for model in (Item, SourceDocument, AuditEvent):
+                rows = connection.execute(
+                    f"SELECT data FROM {TABLES[model]} "
+                    "WHERE session_id = ? ORDER BY id",
+                    (session_id,),
+                ).fetchall()
+                records[model] = [model.model_validate_json(row[0]) for row in rows]
+                for row in rows:
+                    digest.update(row[0].encode())
+            events = records[AuditEvent]
+            verified = {
+                event.entity_id
+                for event in events
+                if event.entity_type == "SourceDocument"
+                and event.action == "source_verified"
+                and event.actor != "system"
+            }
+            sources = [
+                EvidenceSource(
+                    document=source,
+                    verified=(
+                        source.source_type == SourceType.CLIENT_REQUEST
+                        or source.id in verified
+                    ),
+                )
+                for source in records[SourceDocument]
+            ]
+            approvals = {
+                item.id
+                for item in records[Item]
+                if any(
+                    event.entity_type == "Item"
+                    and event.entity_id == item.id
+                    and event.action == "approved"
+                    and event.actor != "system"
+                    and event.created_at >= item.updated_at
+                    for event in events
+                )
+            }
+            return records[Item], sources, approvals, digest.hexdigest()
 
     @contextmanager
     def transaction(self):

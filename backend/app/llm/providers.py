@@ -24,11 +24,13 @@ class HTTPProvider:
         model: str,
         timeout: float = 30,
         transport: httpx.BaseTransport | None = None,
+        output_schema: dict | None = None,
     ):
         self.key = key
         self.model = model
         self.timeout = timeout
         self.transport = transport
+        self.output_schema = output_schema or AnalysisProposal.model_json_schema()
 
     def post(self, url: str, headers: dict, body: dict) -> dict:
         try:
@@ -92,7 +94,7 @@ class ClaudeProvider(HTTPProvider):
                     {
                         "name": "analyse_request",
                         "description": "Return proposed analysis JSON",
-                        "input_schema": AnalysisProposal.model_json_schema(),
+                        "input_schema": self.output_schema,
                     }
                 ],
                 "tool_choice": {"type": "tool", "name": "analyse_request"},
@@ -114,7 +116,7 @@ class ClaudeProvider(HTTPProvider):
             raise ProviderError("Invalid provider envelope") from error
 
 
-def select_provider(settings: Settings) -> Provider:
+def select_provider(settings: Settings, output_schema: dict | None = None) -> Provider:
     from app.llm.mock import MockProvider
 
     if settings.llm_provider == "openai" and settings.openai_api_key.get_secret_value():
@@ -122,6 +124,7 @@ def select_provider(settings: Settings) -> Provider:
             settings.openai_api_key.get_secret_value(),
             settings.llm_model or "gpt-4o-mini",
             settings.llm_timeout_seconds,
+            output_schema=output_schema,
         )
     if (
         settings.llm_provider == "claude"
@@ -131,5 +134,6 @@ def select_provider(settings: Settings) -> Provider:
             settings.anthropic_api_key.get_secret_value(),
             settings.llm_model or "claude-sonnet-4-20250514",
             settings.llm_timeout_seconds,
+            output_schema=output_schema,
         )
     return MockProvider()

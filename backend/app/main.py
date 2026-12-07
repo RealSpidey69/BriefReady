@@ -10,6 +10,7 @@ from app.db import check_database, initialize_database
 from app.llm.providers import Provider, select_provider
 from app.services.analysis import Analyzer
 from app.services.storage import Storage
+from app.services.validation import Validator, build_pipeline
 
 
 class HealthResponse(BaseModel):
@@ -34,7 +35,11 @@ def create_app(
         provider if provider is not None else select_provider(configuration),
         configuration.analysis_max_chars,
     )
-    application.include_router(session_router(storage, analyzer))
+    application.include_router(
+        session_router(
+            storage, analyzer, Validator(storage, build_pipeline(configuration))
+        )
+    )
 
     @application.get("/health", response_model=HealthResponse)
     def health() -> HealthResponse:
