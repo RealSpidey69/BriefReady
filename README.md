@@ -1,6 +1,6 @@
 # BriefReady
 
-Phase 1 data backbone for an evidence-linked project brief tool. The backend now stores sessions, source documents, items, questions, answers, briefs, checklists, milestones, acceptance criteria, and audit events. The frontend remains the Phase 0 health-check placeholder. AI analysis, clarification, brief generation, and planning workflows are not implemented yet.
+Phase 2 text analysis for an evidence-linked project brief tool. The backend captures requests and proposes Confirmed, Unclear, and Missing items with exact quotation checks. Claude, OpenAI, and a deterministic mock provider share a validated JSON interface. The frontend remains the Phase 0 health-check placeholder. Semantic evidence validation, clarification, brief generation, and planning workflows are not implemented yet.
 
 ## Requirements
 
@@ -63,7 +63,40 @@ curl --fail http://127.0.0.1:8004/sessions/SESSION_ID
 curl --fail -X DELETE http://127.0.0.1:8004/sessions/SESSION_ID
 ```
 
-Deletion returns 204 and removes every record owned by that session, including its evidence and audit trail. Unknown IDs return 404. Invalid create bodies return 422. The original request is stored verbatim, with a maximum of 100,000 characters. The frontend proxy still exposes only `/health`; session endpoints are backend-only in this phase.
+Deletion returns 204 and removes every record owned by that session, including its evidence and audit trail. Unknown IDs return 404. Invalid create bodies return 422. The original request is stored verbatim. Capture and analysis require non-blank input, capped at `ANALYSIS_MAX_CHARS` (20,000 by default, at most 100,000). The frontend proxy still exposes only `/health`; session endpoints are backend-only in this phase.
+
+## Analyse a request
+
+After capturing a session, use its ID:
+
+```sh
+curl --fail -X POST http://127.0.0.1:8004/sessions/SESSION_ID/analyse
+```
+
+With the mock provider, `Build a modern website quickly.` produces exactly one Confirmed item (Website), two Unclear items (Visual style, Deadline), and three Missing items (Pages, Content owner, Definition of done). Every item remains `proposed`, never automatically approved. The result is `needs_review` because decisions remain open. No frontend analysis controls are included yet.
+
+The response includes `provider`, `prompt_version`, `attempts`, `status`, `items`, and `review_reasons`. Each item includes `quote_valid` (Q), the exact quotation and character offsets when valid, and review reasons. Failed quotations are retained only as untrusted `proposed_quotation`; verified quotation, source link, and offsets stay empty. Failed-Q Confirmed proposals become Unclear. Missing decisions have no source evidence. Offsets count Unicode characters, not UTF-16 code units.
+
+Q checks literal text presence only; a matching quote does not prove the label is supported or approved. Semantic checks belong to Phase 3. Vague wording and common injection patterns are conservatively flagged, but pattern checks do not guarantee detection of every ambiguous or malicious input.
+
+The first schema-valid analysis is stored atomically as an immutable audit snapshot alongside its items. Repeating the endpoint returns that snapshot, including any unresolved items, without new provider calls or duplicate records. It is the initial analysis, not a view of later user edits. Failed schema/provider attempts are audited with no items and can be retried by calling the endpoint again. The adaptive reanalysis loop belongs to Phase 4.
+
+## AI configuration
+
+Default `LLM_PROVIDER=mock` makes no external calls. To use a live provider, set server-side `.env` values and restart the backend:
+
+| Setting | Behavior |
+| --- | --- |
+| `LLM_PROVIDER` | `mock`, `openai`, or `claude`; unknown values fail configuration validation |
+| `OPENAI_API_KEY` | Required for OpenAI; missing key selects mock |
+| `ANTHROPIC_API_KEY` | Required for Claude; missing key selects mock |
+| `LLM_MODEL` | Optional override; defaults to `gpt-4o-mini` or `claude-sonnet-4-20250514` |
+| `LLM_TIMEOUT_SECONDS` | Per-request timeout, default 30 seconds |
+| `ANALYSIS_MAX_CHARS` | Capture/analysis input limit, default 20,000 characters |
+
+Live analysis sends the original client request to the selected AI provider. Keys stay on the server and are never included in prompts or responses. OpenAI uses JSON mode; Claude uses a forced structured-output tool with no executable tool action. Both responses pass the same Pydantic schema. Invalid JSON/schema is retried once; a second failure returns `needs_review` with `model_schema_invalid`. Network, authentication, refusal, truncation, and invalid provider-envelope failures return `provider_unavailable`, with no fabricated fallback content. The response always identifies the provider actually used.
+
+Versioned prompts live under `backend/app/llm/prompts/` and are included in Python package data. User text is JSON-escaped within delimiters and explicitly declared untrusted data. Tests forbid real HTTP calls: provider contracts use mock transports, and analysis uses deterministic/scripted mocks. Live provider quality and credentials have not been verified. The mock supports a narrow English website demo; unfamiliar requests remain conservative proposals, not comprehensive NLP analysis.
 
 ## Storage and invariants
 
@@ -71,7 +104,7 @@ Deletion returns 204 and removes every record owned by that session, including i
 
 New approvable records start as `proposed`. `decide(..., ApprovalStatus.APPROVED, actor="reviewer")` records explicit approval; callers cannot approve through `create` or `update`. Approval is separate from classification. Research and AI items cannot be Confirmed unless approved. Editing any approvable record resets it to proposed; edited Confirmed research/AI items also become Unclear. Changes to session content conservatively invalidate approved briefs. Approval actions are internal service operations, not HTTP endpoints yet. Actor labels are not authenticated identities.
 
-SQLite schema version 1 migrates the empty Phase 0 database on startup, and subsequent starts preserve records. Each domain type has its own table, with validated JSON payloads and relational ID columns, foreign keys, and session indexes. Back up the SQLite file before future schema changes. No quotation matching, entailment, AI, or automatic question/brief generation runs in Phase 1; evidence fields are only structurally validated.
+SQLite schema version 1 migrates the empty Phase 0 database on startup, and subsequent starts preserve records. Each domain type has its own table, with validated JSON payloads and relational ID columns, foreign keys, and session indexes. Phase 2 adds backward-compatible optional fields to item JSON and stores analysis snapshots in audit events, requiring no destructive schema migration. Back up the SQLite file before future schema changes. Item edits clear the prior quote-check result and flag revalidation; original analysis snapshots remain historical records.
 
 ## Configuration
 
@@ -85,6 +118,8 @@ backend/app/       FastAPI, configuration, SQLite initialization
   schemas/         Pydantic domain records
   models/          SQLite table and relationship definitions
   services/        Transactional CRUD, approvals, audit records
+  llm/             Provider adapters, deterministic mock, versioned prompts
+  evidence/        Exact quotation checker (Q only)
 backend/tests/     Isolated backend tests
 frontend/src/      Placeholder and component tests
 scripts/dev.sh     Development server supervisor

@@ -1,0 +1,135 @@
+import json
+from typing import Protocol
+
+import httpx
+
+from app.config import Settings
+from app.schemas.analysis import AnalysisProposal
+
+
+class ProviderError(RuntimeError):
+    """Sanitized provider failure; never expose credentials or response bodies."""
+
+
+class Provider(Protocol):
+    name: str
+
+    def complete(self, system: str, user: str) -> str: ...
+
+
+class HTTPProvider:
+    def __init__(
+        self,
+        key: str,
+        model: str,
+        timeout: float = 30,
+        transport: httpx.BaseTransport | None = None,
+    ):
+        self.key = key
+        self.model = model
+        self.timeout = timeout
+        self.transport = transport
+
+    def post(self, url: str, headers: dict, body: dict) -> dict:
+        try:
+            with httpx.Client(timeout=self.timeout, transport=self.transport) as client:
+                response = client.post(url, headers=headers, json=body)
+                response.raise_for_status()
+                if len(response.content) > 1_000_000:
+                    raise ProviderError("Provider response exceeded limit")
+                data = response.json()
+                if not isinstance(data, dict):
+                    raise ProviderError("Invalid provider envelope")
+                return data
+        except (httpx.HTTPError, ValueError) as error:
+            raise ProviderError("Provider request failed") from error
+
+
+class OpenAIProvider(HTTPProvider):
+    name = "openai"
+
+    def complete(self, system: str, user: str) -> str:
+        data = self.post(
+            "https://api.openai.com/v1/chat/completions",
+            {"Authorization": f"Bearer {self.key}"},
+            {
+                "model": self.model,
+                "temperature": 0,
+                "max_tokens": 4096,
+                "response_format": {"type": "json_object"},
+                "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user},
+                ],
+            },
+        )
+        try:
+            choice = data["choices"][0]
+            if choice["finish_reason"] != "stop":
+                raise ProviderError("Provider did not complete output")
+            content = choice["message"]["content"]
+            if not isinstance(content, str):
+                raise ProviderError("Provider returned no text")
+            return content
+        except (KeyError, IndexError, TypeError) as error:
+            raise ProviderError("Invalid provider envelope") from error
+
+
+class ClaudeProvider(HTTPProvider):
+    name = "claude"
+
+    def complete(self, system: str, user: str) -> str:
+        data = self.post(
+            "https://api.anthropic.com/v1/messages",
+            {"x-api-key": self.key, "anthropic-version": "2023-06-01"},
+            {
+                "model": self.model,
+                "max_tokens": 4096,
+                "temperature": 0,
+                "system": system,
+                "messages": [{"role": "user", "content": user}],
+                "tools": [
+                    {
+                        "name": "analyse_request",
+                        "description": "Return proposed analysis JSON",
+                        "input_schema": AnalysisProposal.model_json_schema(),
+                    }
+                ],
+                "tool_choice": {"type": "tool", "name": "analyse_request"},
+            },
+        )
+        try:
+            if data["stop_reason"] != "tool_use":
+                raise ProviderError("Provider did not complete output")
+            blocks = [
+                block
+                for block in data["content"]
+                if block.get("type") == "tool_use"
+                and block.get("name") == "analyse_request"
+            ]
+            if len(blocks) != 1:
+                raise ProviderError("Provider returned no unique analysis")
+            return json.dumps(blocks[0]["input"])
+        except (KeyError, TypeError, AttributeError) as error:
+            raise ProviderError("Invalid provider envelope") from error
+
+
+def select_provider(settings: Settings) -> Provider:
+    from app.llm.mock import MockProvider
+
+    if settings.llm_provider == "openai" and settings.openai_api_key.get_secret_value():
+        return OpenAIProvider(
+            settings.openai_api_key.get_secret_value(),
+            settings.llm_model or "gpt-4o-mini",
+            settings.llm_timeout_seconds,
+        )
+    if (
+        settings.llm_provider == "claude"
+        and settings.anthropic_api_key.get_secret_value()
+    ):
+        return ClaudeProvider(
+            settings.anthropic_api_key.get_secret_value(),
+            settings.llm_model or "claude-sonnet-4-20250514",
+            settings.llm_timeout_seconds,
+        )
+    return MockProvider()

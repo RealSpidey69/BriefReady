@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import TypeVar
 
 from app.models.tables import RELATIONS, TABLES
+from app.schemas.analysis import AnalysisResult
 from app.schemas.domain import (
     AcceptanceCriterion,
     Answer,
@@ -218,6 +219,12 @@ class Storage:
         with self.transaction() as connection:
             original = self._get(connection, model, record_id)
             data = {**original.model_dump(), **changes, "updated_at": now()}
+            if model is Item:
+                data.update(
+                    quote_valid=None,
+                    needs_review=True,
+                    review_reasons=["item_edited_requires_revalidation"],
+                )
             if isinstance(original, Approvable):
                 data["approval_status"] = ApprovalStatus.PROPOSED
             if (
@@ -289,3 +296,53 @@ class Storage:
             if model is not Session:
                 self._invalidate_briefs(connection, record.session_id)
                 self._audit(connection, record, "deleted", "user")
+
+    def _analysis(self, connection, session_id: str) -> AnalysisResult | None:
+        row = connection.execute(
+            "SELECT data FROM audit_events WHERE session_id = ? "
+            "AND json_extract(data, '$.action') = 'analysis_completed' "
+            "ORDER BY rowid LIMIT 1",
+            (session_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        event = AuditEvent.model_validate_json(row[0])
+        return AnalysisResult.model_validate_json(event.details["result"])
+
+    def get_analysis(self, session_id: str) -> AnalysisResult | None:
+        with self.transaction() as connection:
+            self._get(connection, Session, session_id)
+            return self._analysis(connection, session_id)
+
+    def save_analysis(self, result: AnalysisResult) -> AnalysisResult:
+        """Persist one initial analysis snapshot atomically; never overwrite edits.
+
+        A second concurrent result uses the first committed snapshot. Failed
+        provider/schema attempts are audited but do not prevent a later retry.
+        """
+        with self.transaction() as connection:
+            self._get(connection, Session, result.session_id)
+            cached = self._analysis(connection, result.session_id)
+            if cached is not None:
+                return cached
+            for item in result.items:
+                if (
+                    item.session_id != result.session_id
+                    or item.approval_status != ApprovalStatus.PROPOSED
+                ):
+                    raise ValueError(
+                        "Analysis items must be proposed and belong to this session"
+                    )
+                self._write(connection, item, insert=True)
+            if result.items:
+                self._invalidate_briefs(connection, result.session_id)
+            event = AuditEvent(
+                session_id=result.session_id,
+                action="analysis_completed" if result.items else "analysis_failed",
+                entity_type="Session",
+                entity_id=result.session_id,
+                actor="system",
+                details={"result": result.model_dump_json()},
+            )
+            self._write(connection, event, insert=True)
+            return result

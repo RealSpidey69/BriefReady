@@ -65,6 +65,10 @@ class Item(Approvable):
     end: int | None = Field(default=None, ge=0)
     source_type: SourceType
     source_document_id: str | None = None
+    needs_review: bool = False
+    review_reasons: list[str] = Field(default_factory=list)
+    proposed_quotation: str | None = None
+    quote_valid: bool | None = None
 
     @model_validator(mode="after")
     def evidence_shape(self) -> Self:

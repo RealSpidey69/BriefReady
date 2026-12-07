@@ -1,15 +1,34 @@
 from fastapi import APIRouter, HTTPException, Response
 
+from app.schemas.analysis import AnalysisResult
 from app.schemas.domain import Session, SessionCreate, SessionDetail
+from app.services.analysis import AnalysisInputError, Analyzer
 from app.services.storage import NotFoundError, Storage
 
 
-def session_router(storage: Storage) -> APIRouter:
+def session_router(storage: Storage, analyzer: Analyzer) -> APIRouter:
     router = APIRouter(prefix="/sessions", tags=["sessions"])
 
     @router.post("", response_model=SessionDetail, status_code=201)
     def create_session(request: SessionCreate):
+        if (
+            not request.original_request.strip()
+            or len(request.original_request) > analyzer.max_chars
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail=f"Text required; limit: {analyzer.max_chars} characters",
+            )
         return storage.create_session(request)
+
+    @router.post("/{session_id}/analyse", response_model=AnalysisResult)
+    def analyse(session_id: str):
+        try:
+            return analyzer.analyse(session_id)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail="Session not found") from error
+        except AnalysisInputError as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
 
     @router.get("/{session_id}", response_model=SessionDetail)
     def get_session(session_id: str):
