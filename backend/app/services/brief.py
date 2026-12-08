@@ -14,6 +14,7 @@ from app.schemas.domain import (
     SourceType,
     now,
 )
+from app.services.export_text import inline_text
 from app.services.plan import Planner
 from app.services.storage import NotFoundError, Storage
 
@@ -298,19 +299,24 @@ class BriefService:
                 if brief.approval_status == ApprovalStatus.APPROVED
                 else None
             )
+
+        def literal(text: str) -> str:
+            return inline_text(text, markdown=markdown)
+
         lines = [
             "# Project brief" if markdown else "Project brief",
             view.status,
             "",
             *[
-                f"{'- ' if markdown else ''}{field.label}: {field.value}"
+                f"{'- ' if markdown else ''}{literal(field.label)}: "
+                f"{literal(field.value or PENDING)}"
                 for field in view.fields
             ],
             "",
             "## Deliverables checklist" if markdown else "Deliverables checklist",
             *[
                 f"{'- ' if markdown else ''}[{'x' if entry.checked else ' '}] "
-                f"{entry.label}{'' if entry.checked else f' — {PENDING}'}"
+                f"{literal(entry.label)}{'' if entry.checked else f' — {PENDING}'}"
                 for entry in view.checklist
             ],
         ]
@@ -329,13 +335,13 @@ class BriefService:
                     "",
                     "## Milestones" if markdown else "Milestones",
                     *(
-                        f"- {entry.title}: {entry.expected_output}"
+                        f"- {literal(entry.title)}: {literal(entry.expected_output)}"
                         for entry in milestones
                     ),
                 )
             )
         done = (
-            [f"- {entry.text}" for entry in plan.approved_definition_of_done]
+            [f"- {literal(entry.text)}" for entry in plan.approved_definition_of_done]
             if plan
             else []
         )

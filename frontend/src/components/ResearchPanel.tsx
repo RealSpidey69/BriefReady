@@ -1,3 +1,4 @@
+import { apiFetch } from '../api';
 import { useState } from 'react';
 
 type Research = {
@@ -23,7 +24,7 @@ export default function ResearchPanel({
     onBusy(true);
     setError('');
     try {
-      const response = await fetch(`/sessions/${sessionId}/research`, {
+      const response = await apiFetch(`/sessions/${sessionId}/research`, {
         method: 'POST',
         signal: AbortSignal.timeout(12000),
       });

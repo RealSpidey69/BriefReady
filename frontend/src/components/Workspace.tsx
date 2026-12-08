@@ -1,3 +1,4 @@
+import { apiFetch } from '../api';
 import { useEffect, useRef, useState } from 'react';
 import Arrow from './Arrow';
 import BriefEditor from './BriefEditor';
@@ -47,11 +48,15 @@ async function request<T>(
   options?: RequestInit,
   onResponse?: (response: Response) => void,
 ): Promise<T> {
-  const response = await fetch(url, {
+  const response = await apiFetch(url, {
     ...options,
     signal: AbortSignal.timeout(125000),
   });
   if (!response.ok) {
+    if (response.status === 429)
+      throw new Error('Too many requests. Wait a minute and retry.');
+    if (response.status === 413)
+      throw new Error('The request is too large. Shorten it and retry.');
     if (response.status === 422)
       throw new Error(
         'This request exceeds the server’s input limit or contains invalid text. Shorten it and try again.',
@@ -69,9 +74,11 @@ async function request<T>(
 export default function Workspace({
   exampleVersion,
   voiceEnabled = false,
+  processing = null,
 }: {
   exampleVersion: number;
   voiceEnabled?: boolean;
+  processing?: { provider: string; evidenceFallback: boolean } | null;
 }) {
   const [text, setText] = useState('');
   const [transcript, setTranscript] = useState('');
@@ -169,7 +176,7 @@ export default function Workspace({
     setError('');
     try {
       if (sessionId) {
-        const response = await fetch(`/sessions/${sessionId}`, {
+        const response = await apiFetch(`/sessions/${sessionId}`, {
           method: 'DELETE',
           signal: AbortSignal.timeout(10000),
         });
@@ -402,8 +409,14 @@ export default function Workspace({
             </details>
           )}
           <p className="processing-note" id="processing-note">
-            Default processing is local. If a live AI provider is configured,
-            your text is sent to it. The result identifies the provider used.
+            {processing?.provider === 'mock'
+              ? 'Analysis runs locally with the mock provider.'
+              : processing?.provider === 'openai' ||
+                  processing?.provider === 'claude'
+                ? `Analysis sends the original request and any verified translation to ${processing.provider === 'openai' ? 'OpenAI' : 'Anthropic'}.`
+                : 'A configured live analysis provider may receive the original request and any verified translation.'}
+            {processing?.evidenceFallback &&
+              ' Evidence fallback may send verified source text and claims to the same provider.'}
           </p>
           <div className="capture-actions">
             <button

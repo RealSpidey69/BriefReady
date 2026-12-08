@@ -20,6 +20,7 @@ from app.schemas.domain import (
     now,
 )
 from app.services.analysis import SUSPICIOUS
+from app.services.export_text import inline_text
 from app.services.research import Researcher
 from app.services.storage import NotFoundError, Storage
 from app.services.validation import Validator
@@ -251,7 +252,8 @@ class Clarifier:
         lines = [f"# {heading}" if markdown else heading, ""]
         for index, question in enumerate(questions, start=1):
             status = " (deferred)" if question.status == "deferred" else ""
-            lines.append(f"{index}. {question.text}{status}")
+            text = inline_text(question.text, markdown=markdown)
+            lines.append(f"{index}. {text}{status}")
         if not questions:
             lines.append("No open or deferred questions.")
         return "\n".join(lines) + "\n"

@@ -1,3 +1,4 @@
+import { apiFetch } from '../api';
 import { useState } from 'react';
 
 export type Question = {
@@ -102,7 +103,9 @@ export default function Clarification({
     setCopyStatus('');
     setCopyText('');
     try {
-      const response = await fetch(`/sessions/${sessionId}/questions/export`);
+      const response = await apiFetch(
+        `/sessions/${sessionId}/questions/export`,
+      );
       if (!response.ok) throw new Error();
       const text = await response.text();
       try {

@@ -1,3 +1,4 @@
+import { apiFetch } from '../api';
 import { useState } from 'react';
 import PlanEditor from './PlanEditor';
 
@@ -51,7 +52,7 @@ export default function BriefEditor({
               revision: brief?.revision,
               ...(action === 'save' ? { values: edits } : {}),
             };
-      const response = await fetch(endpoint, {
+      const response = await apiFetch(endpoint, {
         method: action === 'save' ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: body && JSON.stringify(body),
@@ -88,7 +89,7 @@ export default function BriefEditor({
     setNotice('');
     setCopyFallback('');
     try {
-      const response = await fetch(`/sessions/${sessionId}/brief/export`, {
+      const response = await apiFetch(`/sessions/${sessionId}/brief/export`, {
         signal: AbortSignal.timeout(10000),
       });
       if (!response.ok) throw new Error();

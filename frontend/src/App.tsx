@@ -23,6 +23,10 @@ const faqs = [
 ];
 
 export default function App() {
+  const [processing, setProcessing] = useState<{
+    provider: string;
+    evidenceFallback: boolean;
+  } | null>(null);
   const [voiceEnabled, setVoiceEnabled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [exampleVersion, setExampleVersion] = useState(0);
@@ -227,6 +231,7 @@ export default function App() {
             <Workspace
               exampleVersion={exampleVersion}
               voiceEnabled={voiceEnabled}
+              processing={processing}
             />
           </div>
         </section>
@@ -264,7 +269,10 @@ export default function App() {
             <p>The AI proposes. People decide.</p>
             <a href="#workspace">Back to workspace ↑</a>
           </div>
-          <HealthStatus onVoiceEnabled={setVoiceEnabled} />
+          <HealthStatus
+            onVoiceEnabled={setVoiceEnabled}
+            onProcessing={setProcessing}
+          />
           <div className="footer-bottom mono">
             <span>BUILT FOR THE CONVERSATION BEFORE THE PROJECT.</span>
             <span>CAPTURE / ANALYSE / REVIEW</span>

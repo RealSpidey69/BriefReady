@@ -96,3 +96,9 @@
 - Transcribe in memory with optional local faster-whisper weights. Cap the upload and decoded samples. Keep the audio outside session records and provide typed input when recording or transcription is unavailable.
 - Accept a user-supplied, explicitly verified translation as interpretation context. Preserve source wording and compute evidence offsets only against the original. A changed request or translation needs a fresh confirmation in the workspace.
 - Use native form controls, visible focus, text status and classification labels, and automatic text direction for multilingual fields. Run axe against the primary workflow and exercise optional dictation with a fake microphone.
+
+## Phase 9
+
+- Replay annotated single-prompt outputs with and without the real workflow gates. Report commitment coverage separately from unsupported commitments, and measure both question precision and recall.
+- Apply a bounded request body and fixed-window rate limits before API handlers, keep provider response limits on streaming reads, and return validation errors without echoing request values. Disable access logging in supplied run configurations. Use SQLite secure deletion in writable transactions.
+- Use a Vercel static build with a public API origin and a Render backend with an exact CORS origin. Persist SQLite on one Render disk. Keep the no-key local demo as the fallback.

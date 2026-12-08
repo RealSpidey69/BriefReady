@@ -35,11 +35,14 @@ class HTTPProvider:
     def post(self, url: str, headers: dict, body: dict) -> dict:
         try:
             with httpx.Client(timeout=self.timeout, transport=self.transport) as client:
-                response = client.post(url, headers=headers, json=body)
-                response.raise_for_status()
-                if len(response.content) > 1_000_000:
-                    raise ProviderError("Provider response exceeded limit")
-                data = response.json()
+                with client.stream("POST", url, headers=headers, json=body) as response:
+                    response.raise_for_status()
+                    content = bytearray()
+                    for chunk in response.iter_bytes(chunk_size=8192):
+                        if len(content) + len(chunk) > 1_000_000:
+                            raise ProviderError("Provider response exceeded limit")
+                        content.extend(chunk)
+                data = json.loads(content)
                 if not isinstance(data, dict):
                     raise ProviderError("Invalid provider envelope")
                 return data

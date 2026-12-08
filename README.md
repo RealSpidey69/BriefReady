@@ -44,7 +44,7 @@ make build
 make format
 ```
 
-Tests use temporary SQLite files and mocked frontend fetch calls. No API keys or external AI calls are needed. `make build` type-checks TypeScript and emits frontend assets in `frontend/dist`. Production serving and deployment are not configured.
+Tests use temporary SQLite files and mocked frontend fetch calls. No API keys or external AI calls are needed. `make build` type-checks TypeScript and emits frontend assets in `frontend/dist`. For split hosting, see the deployment setup below.
 
 ## Session API
 
@@ -266,4 +266,38 @@ docs/DECISIONS.md  Foundation choices and limitations
 AGENTS.md          Phased working rules
 ```
 
-The frontend checks health on load and on request, with a five-second timeout. The endpoint reports basic database connectivity, not a full integrity check. This is development tooling, without authentication or production hosting. Later phases must be requested separately.
+The frontend checks health on load and on request, with a five-second timeout. The endpoint reports basic database connectivity, not a full integrity check. The health endpoint also reports the configured analysis provider to the workspace.
+
+
+## Local demo
+
+Run from a clean checkout with Python 3.11+ and Node.js 22.12+:
+
+```sh
+cp .env.example .env
+make install
+make test
+make lint
+make build
+make eval
+make dev
+```
+
+Open http://localhost:3000 and select **Try the example**. Analyse `Build a modern website quickly.`, generate questions, and answer the pages question with `Home, About and Contact.` Build and approve the brief. Propose a plan, approve a milestone and its acceptance check, then copy the brief. Open decisions stay visible and approved checks appear under **Definition of done**. This demo uses the mock providers and needs no keys or optional features.
+
+To seed a synthetic session for API demonstrations, run `make seed-demo`. The command prints its session path and writes to `work/demo.sqlite3`. Start the app with `DATABASE_PATH=work/demo.sqlite3 make dev` to use that seed from the API. The browser’s example button starts a separate session.
+
+## Deploy the demo
+
+The repository contains a [Render Blueprint](render.yaml) and [Vercel frontend configuration](frontend/vercel.json). The Render Blueprint provisions one paid backend instance and a persistent disk for SQLite. The local demo above is available without hosting.
+
+1. Connect the repository to a Vercel project and set its root directory to `frontend` and Node.js to 22.x. Note the project’s production HTTPS origin.
+2. Create a Render Blueprint from the repository. For `FRONTEND_ORIGIN`, enter the exact Vercel origin with no path or trailing slash. The blueprint stores SQLite under `/var/data`. Use `/health` to verify the API starts.
+3. In Vercel, set `VITE_API_BASE_URL` to the Render backend HTTPS origin. Rebuild the frontend when the URL changes.
+4. Open the deployed frontend and run the synthetic demo. Confirm that it shows a healthy backend and that a copied brief contains only approved plan entries.
+
+Only the public API origin belongs in Vercel variables. Provider secrets, if explicitly configured, belong on the backend. The sample Blueprint uses the mock provider. Its rate limits apply to a single backend process.
+
+## Contributing
+
+Read [AGENTS.md](AGENTS.md) and [the architecture](ARCHITECTURE.md). Run the test, lint, and build commands above before submitting changes. If a change affects evidence handling, add an annotated regression case and rerun [the evaluation](EVALUATION.md). Use synthetic client text in tests and never commit credentials, recordings, or session databases.

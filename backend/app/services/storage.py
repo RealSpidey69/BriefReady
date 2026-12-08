@@ -103,6 +103,7 @@ class Storage:
     def transaction(self):
         connection = sqlite3.connect(self.path)
         connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("PRAGMA secure_delete = ON")
         try:
             connection.execute("BEGIN IMMEDIATE")
             yield connection

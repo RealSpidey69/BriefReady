@@ -1,3 +1,4 @@
+import { apiFetch } from '../api';
 import { useState } from 'react';
 
 type Entry = {
@@ -119,7 +120,7 @@ export default function PlanEditor({
     setError('');
     onBusy(true);
     try {
-      const response = await fetch(`/sessions/${sessionId}/plan/${path}`, {
+      const response = await apiFetch(`/sessions/${sessionId}/plan/${path}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: body && JSON.stringify(body),

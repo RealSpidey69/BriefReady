@@ -1,7 +1,8 @@
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,6 +29,29 @@ class Settings(BaseSettings):
     voice_model: str = "tiny"
     research_enabled: bool = False
     research_web_enabled: bool = False
+
+    request_limit_per_minute: int = Field(default=120, ge=1, le=10_000)
+    request_limit_total_per_minute: int = Field(default=1000, ge=1, le=100_000)
+    frontend_origin: str = ""
+
+    @field_validator("frontend_origin")
+    @classmethod
+    def exact_frontend_origin(cls, value: str) -> str:
+        if not value:
+            return value
+        target = urlsplit(value)
+        localhost = target.hostname in {"localhost", "127.0.0.1", "::1"}
+        if (
+            not target.hostname
+            or target.username is not None
+            or target.password is not None
+            or value != f"{target.scheme}://{target.netloc}"
+            or (
+                target.scheme != "https" and not (target.scheme == "http" and localhost)
+            )
+        ):
+            raise ValueError("Use an exact HTTPS frontend origin")
+        return value
 
     @property
     def resolved_database_path(self) -> Path:

@@ -1,3 +1,4 @@
+import { apiFetch } from '../api';
 import { useEffect, useRef, useState } from 'react';
 
 const formats = [
@@ -87,7 +88,7 @@ export default function VoiceCapture({
           const blob = new Blob(chunks, {
             type: recording.mimeType || chunks[0].type,
           });
-          const response = await fetch('/transcribe', {
+          const response = await apiFetch('/transcribe', {
             method: 'POST',
             headers: {
               'Content-Type': blob.type,
