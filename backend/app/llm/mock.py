@@ -8,7 +8,8 @@ class MockProvider:
     name = "mock"
 
     def complete(self, system: str, user: str) -> str:
-        text = json.loads(user.split("\n", 1)[1].rsplit("\n", 1)[0])["original_request"]
+        data = json.loads(user.split("\n", 1)[1].rsplit("\n", 1)[0])
+        text = data.get("verified_translation", data["original_request"])
         items = []
 
         def add(label, classification, quotation=None, item_type="decision"):

@@ -218,7 +218,15 @@ class Storage:
     def create_session(self, request: SessionCreate) -> SessionDetail:
         request = SessionCreate.model_validate(request.model_dump())
         with self.transaction() as connection:
-            session = self._write(connection, Session(title=request.title), insert=True)
+            session = self._write(
+                connection,
+                Session(
+                    title=request.title,
+                    transcript=request.transcript,
+                    translation=request.translation,
+                ),
+                insert=True,
+            )
             source = self._write(
                 connection,
                 SourceDocument(
@@ -275,6 +283,8 @@ class Storage:
             "created_at",
             "updated_at",
             "approval_status",
+            "transcript",
+            "translation",
             "brief_id",
             "milestone_id",
             "question_id",

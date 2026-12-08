@@ -149,6 +149,10 @@ def session_router(
         if (
             not request.original_request.strip()
             or len(request.original_request) > analyzer.max_chars
+            or any(
+                entry and len(entry.text) > analyzer.max_chars
+                for entry in (request.transcript, request.translation)
+            )
         ):
             raise HTTPException(
                 status_code=422,

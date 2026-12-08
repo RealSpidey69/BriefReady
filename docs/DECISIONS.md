@@ -89,3 +89,10 @@
 - Make the local research stage opt-in and require a separate flag for live excerpts. Use five curated, provenance-linked checklists. Match topical terms before ranking candidates with existing NumPy cosine and hashed word vectors. Unmatched requests stay local.
 - Use a fixed reference URL per domain instead of a general search endpoint. Require allow-listed HTTPS and only public DNS answers, pin the connection to the checked address, verify TLS against the original hostname, and disable redirect processing and proxies. Bound response time and size. Strip active and hidden elements and display only plain-text excerpts.
 - Keep results as research source records. Use curated questions for newly generated questions linked to existing unresolved items. Excerpts stay in the reference panel. Research never creates requirements, modifies classifications, verifies a source, or approves a decision.
+
+## Phase 8
+
+- Default dictation to off. Discover capability from the health response, require explicit consent before microphone access and upload, and require review before inserting the transcript into the editable request. Keep the original machine transcript alongside the final source wording in the session.
+- Transcribe in memory with optional local faster-whisper weights. Cap the upload and decoded samples. Keep the audio outside session records and provide typed input when recording or transcription is unavailable.
+- Accept a user-supplied, explicitly verified translation as interpretation context. Preserve source wording and compute evidence offsets only against the original. A changed request or translation needs a fresh confirmation in the workspace.
+- Use native form controls, visible focus, text status and classification labels, and automatic text direction for multilingual fields. Run axe against the primary workflow and exercise optional dictation with a fake microphone.

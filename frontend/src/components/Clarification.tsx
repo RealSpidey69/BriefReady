@@ -36,6 +36,7 @@ function QuestionCard({
       )}
       <label htmlFor={`answer-${question.id}`}>Client’s answer</label>
       <textarea
+        dir="auto"
         id={`answer-${question.id}`}
         value={text}
         onChange={(event) => setText(event.target.value)}
@@ -150,6 +151,7 @@ export default function Clarification({
       {copyStatus && <p role="status">{copyStatus}</p>}
       {copyText && (
         <textarea
+          dir="auto"
           aria-label="Questions to copy"
           readOnly
           value={copyText}

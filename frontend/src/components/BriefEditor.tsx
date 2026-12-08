@@ -142,6 +142,7 @@ export default function BriefEditor({
                       {field.label}
                     </label>
                     <textarea
+                      dir="auto"
                       id={`field-${field.item_id}`}
                       value={edits[field.item_id] ?? field.value}
                       rows={2}
@@ -236,6 +237,7 @@ export default function BriefEditor({
       {notice && <p role="status">{notice}</p>}
       {copyFallback && (
         <textarea
+          dir="auto"
           aria-label="Brief text to copy"
           readOnly
           value={copyFallback}

@@ -39,8 +39,22 @@ class Record(BaseModel):
     updated_at: datetime = Field(default_factory=now)
 
 
+class ReviewedText(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    text: str = Field(min_length=1, max_length=100_000)
+    verified: bool
+
+    @model_validator(mode="after")
+    def require_review(self) -> Self:
+        if not self.verified or not self.text.strip():
+            raise ValueError("Review and verify this text before submitting it")
+        return self
+
+
 class Session(Record):
     title: str = "Untitled session"
+    transcript: ReviewedText | None = None
+    translation: ReviewedText | None = None
 
 
 class SessionRecord(Record):
@@ -154,6 +168,8 @@ class AuditEvent(SessionRecord):
 class SessionCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     original_request: str = Field(min_length=1, max_length=100_000)
+    transcript: ReviewedText | None = None
+    translation: ReviewedText | None = None
     title: str = Field(default="Untitled session", max_length=200)
 
 

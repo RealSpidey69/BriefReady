@@ -10,6 +10,7 @@ dependencies = ["fastapi==0.115.12", "uvicorn==0.34.2", "pydantic==2.11.4", "pyd
 
 [project.optional-dependencies]
 dev = ["briefready-backend[research]", "pytest==8.3.5", "ruff==0.11.8"]
+voice = ["faster-whisper>=1.1,<2"]
 research = ["requests>=2.32.5,<3", "beautifulsoup4>=4.13,<5"]
 evidence = ["sentence-transformers>=3,<6", "transformers>=4.41,<5", "torch>=2.2,<3"]
 

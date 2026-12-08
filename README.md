@@ -196,6 +196,30 @@ The server fetches a fixed public reference URL for the chosen domain. Requests 
 
 With research enabled, the API is `POST /sessions/SESSION_ID/research`. Both feature flags default to false. The existing capture, clarify, brief, and plan workflow works with both flags off.
 
+## Dictate or submit a translation (Phase 8)
+
+Typing and pasting work with voice disabled. You can enter a request in its original language and optionally supply an English translation. Verify the translation before starting analysis. The original request and verified translation are stored separately. Changing either text before capture clears translation verification. The analysis can interpret the translation, but an evidence quotation must match the original request exactly. The English mock can surface decisions from a translation. A multilingual provider is needed for semantic analysis in other languages.
+
+For local dictation, install the voice extra and prepare a multilingual Whisper model on the backend machine:
+
+```sh
+.venv/bin/python -m pip install -e './backend[voice]'
+.venv/bin/python -c 'from faster_whisper.utils import download_model; download_model("tiny")'
+VOICE_ENABLED=true make dev
+```
+
+The backend loads only local weights. Set `VOICE_MODEL` to a cached model name or a local model directory. Voice requires a browser with microphone recording support on localhost or HTTPS. Open **Dictate a request**, grant consent, and review the original transcript. Choose **Use reviewed transcript**, then correct the editable request before analysis. Only the original transcript and the final text are retained with the session. The backend processes audio in memory and limits uploads to 8 MiB and transcription to the first 60 seconds.
+
+To run the Chromium accessibility check, install Playwright and start the app in another terminal:
+
+```sh
+.venv/bin/python -m pip install playwright
+.venv/bin/python -m playwright install chromium
+.venv/bin/python scripts/phase8_a11y.py
+```
+
+The check uses axe across capture, clarification, brief editing, and planning. With voice enabled it also exercises consent and transcript review using a browser fake microphone and a mocked transcript. Set `BRIEFREADY_CHROMIUM` to use an existing Chromium executable.
+
 ## AI configuration
 
 Default `LLM_PROVIDER=mock` makes no external calls. To use a live provider, set server-side `.env` values and restart the backend:

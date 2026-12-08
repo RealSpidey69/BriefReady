@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import Arrow from './Arrow';
 import BriefEditor from './BriefEditor';
 import ResearchPanel from './ResearchPanel';
+import VoiceCapture from './VoiceCapture';
 import Clarification, {
   type AnswerAction,
   type Draft,
@@ -67,10 +68,15 @@ async function request<T>(
 
 export default function Workspace({
   exampleVersion,
+  voiceEnabled = false,
 }: {
   exampleVersion: number;
+  voiceEnabled?: boolean;
 }) {
   const [text, setText] = useState('');
+  const [transcript, setTranscript] = useState('');
+  const [translation, setTranslation] = useState('');
+  const [translationVerified, setTranslationVerified] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [result, setResult] = useState<Analysis | null>(null);
   const [validation, setValidation] = useState<EvidenceCheck[] | null>(null);
@@ -90,7 +96,12 @@ export default function Workspace({
   useEffect(() => {
     if (exampleVersion !== usedExample.current) {
       usedExample.current = exampleVersion;
-      if (!sessionId && !busy) setText(example);
+      if (!sessionId && !busy) {
+        setText(example);
+        setTranscript('');
+        setTranslation('');
+        setTranslationVerified(false);
+      }
     }
   }, [exampleVersion, sessionId, busy]);
 
@@ -105,7 +116,20 @@ export default function Workspace({
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ original_request: text }),
+            body: JSON.stringify({
+              original_request: text,
+              ...(transcript
+                ? { transcript: { text: transcript, verified: true } }
+                : {}),
+              ...(translation.trim()
+                ? {
+                    translation: {
+                      text: translation,
+                      verified: translationVerified,
+                    },
+                  }
+                : {}),
+            }),
           },
           (response) =>
             setResearchEnabled(
@@ -160,6 +184,9 @@ export default function Workspace({
       setResearchEnabled(false);
       setEvidenceVersion(0);
       setText('');
+      setTranscript('');
+      setTranslation('');
+      setTranslationVerified(false);
       setFilter('All');
     } catch {
       setError('The session could not be deleted. Please try again.');
@@ -298,10 +325,14 @@ export default function Workspace({
           </p>
           <textarea
             id="request"
+            dir="auto"
             value={text}
             readOnly={!!sessionId}
             disabled={busy}
-            onChange={(event) => setText(event.target.value)}
+            onChange={(event) => {
+              setText(event.target.value);
+              if (translation) setTranslationVerified(false);
+            }}
             placeholder="“Build a modern website quickly.”"
             maxLength={20000}
             rows={8}
@@ -310,7 +341,12 @@ export default function Workspace({
           <div className="input-meta">
             <button
               disabled={busy || !!sessionId}
-              onClick={() => setText(example)}
+              onClick={() => {
+                setText(example);
+                setTranscript('');
+                setTranslation('');
+                setTranslationVerified(false);
+              }}
             >
               Use the example <Arrow />
             </button>
@@ -318,6 +354,53 @@ export default function Workspace({
               {text.length.toLocaleString()} / 20,000
             </span>
           </div>
+          {voiceEnabled && !sessionId && (
+            <VoiceCapture
+              disabled={busy}
+              onUse={(original) => {
+                setText(original);
+                setTranscript(original);
+                setTranslation('');
+                setTranslationVerified(false);
+              }}
+            />
+          )}
+          {(!sessionId || translation) && (
+            <details className="capture-option">
+              <summary>English translation (optional)</summary>
+              <label htmlFor="translation">Translation for analysis</label>
+              <textarea
+                id="translation"
+                dir="auto"
+                value={translation}
+                rows={4}
+                maxLength={20000}
+                readOnly={!!sessionId}
+                disabled={busy}
+                onChange={(event) => {
+                  setTranslation(event.target.value);
+                  setTranslationVerified(false);
+                }}
+              />
+              <label className="capture-check">
+                <input
+                  type="checkbox"
+                  checked={translationVerified}
+                  disabled={busy || !!sessionId || !translation.trim()}
+                  onChange={(event) =>
+                    setTranslationVerified(event.target.checked)
+                  }
+                />
+                I verified that the translation reflects the original request.
+              </label>
+            </details>
+          )}
+          {sessionId && transcript && (
+            <details className="capture-option">
+              <summary>Original transcript</summary>
+              <p dir="auto">{transcript}</p>
+            </details>
+          )}
           <p className="processing-note" id="processing-note">
             Default processing is local. If a live AI provider is configured,
             your text is sent to it. The result identifies the provider used.
@@ -325,7 +408,12 @@ export default function Workspace({
           <div className="capture-actions">
             <button
               className="button"
-              disabled={busy || !text.trim() || !!result?.items.length}
+              disabled={
+                busy ||
+                !text.trim() ||
+                (translation.trim().length > 0 && !translationVerified) ||
+                !!result?.items.length
+              }
               onClick={() => void analyse()}
             >
               {busy
@@ -466,7 +554,7 @@ export default function Workspace({
                           </span>
                         </div>
                         {item.quotation ? (
-                          <blockquote>
+                          <blockquote dir="auto">
                             “{item.quotation}”
                             <cite className="mono">
                               SOURCE CHARACTERS {item.start}–{item.end}

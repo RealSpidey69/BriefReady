@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 
-export default function HealthStatus() {
+export default function HealthStatus({
+  onVoiceEnabled,
+}: {
+  onVoiceEnabled: (enabled: boolean) => void;
+}) {
   const [health, setHealth] = useState('checking');
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -13,7 +17,12 @@ export default function HealthStatus() {
         const data = await response.json();
         if (!response.ok || data?.status !== 'ok' || data?.database !== 'ok')
           throw new Error();
-        if (active) setHealth('healthy');
+        if (active) {
+          setHealth('healthy');
+          onVoiceEnabled(
+            response.headers?.get('X-BriefReady-Voice') === 'enabled',
+          );
+        }
       } catch {
         if (active) setHealth('unavailable');
       } finally {
@@ -26,7 +35,7 @@ export default function HealthStatus() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [attempt]);
+  }, [attempt, onVoiceEnabled]);
   return (
     <div className="health">
       <p role="status">

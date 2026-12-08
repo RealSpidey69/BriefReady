@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     evidence_nli_model: str = "cross-encoder/nli-MiniLM2-L6-H768"
     evidence_local_only: bool = True
     evidence_llm_fallback: bool = False
+    voice_enabled: bool = False
+    voice_model: str = "tiny"
     research_enabled: bool = False
     research_web_enabled: bool = False
 

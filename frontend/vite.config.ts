@@ -8,6 +8,7 @@ export default defineConfig({
     allowedHosts: ['.preview.chatgpt.site'],
     proxy: {
       '/health': 'http://127.0.0.1:8004',
+      '/transcribe': 'http://127.0.0.1:8004',
       '/sessions': 'http://127.0.0.1:8004',
     },
   },

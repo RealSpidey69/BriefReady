@@ -75,6 +75,8 @@ button:disabled {
 button:focus-visible,
 a:focus-visible,
 textarea:focus-visible,
+input:focus-visible,
+select:focus-visible,
 summary:focus-visible {
   outline: 2px solid #606067;
   outline-offset: 5px;
@@ -779,11 +781,9 @@ footer {
 }
 @keyframes rise {
   from {
-    opacity: 0;
     transform: translateY(18px);
   }
   to {
-    opacity: 1;
     transform: none;
   }
 }
@@ -1246,4 +1246,36 @@ footer {
   margin-inline: 0;
   padding-inline-start: 12px;
   border-inline-start: 2px solid #65718a;
+}
+
+.capture-option {
+  margin-block: 12px;
+  border: 1px solid var(--line);
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+}
+
+.capture-option summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+
+.capture-panel .capture-check {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 0.92rem;
+  margin-block: 8px;
+}
+
+.capture-check input {
+  flex: none;
+}
+
+.capture-option textarea {
+  width: 100%;
+}
+
+.capture-option p {
+  white-space: pre-wrap;
 }

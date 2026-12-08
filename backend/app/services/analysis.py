@@ -37,13 +37,17 @@ class Analyzer:
             raise AnalysisInputError(
                 f"Request must contain 1–{self.max_chars} characters of text"
             )
+        translation = detail.session.translation
+        context = translation.text if translation else None
+        if context and len(context) > self.max_chars:
+            raise AnalysisInputError("Translation exceeds the configured text limit")
         cached = self.storage.get_analysis(session_id)
         if cached is not None:
             return cached
         proposal = None
         reason = "model_schema_invalid"
         for attempt in (1, 2):
-            system, user = prompts(source.text, retry=attempt == 2)
+            system, user = prompts(source.text, retry=attempt == 2, translation=context)
             try:
                 raw = self.provider.complete(system, user)
                 if not isinstance(raw, str) or len(raw) > 200_000:
@@ -68,7 +72,9 @@ class Analyzer:
             return self.storage.save_analysis(result)
 
         items = []
-        suspicious = bool(SUSPICIOUS.search(source.text))
+        suspicious = bool(
+            SUSPICIOUS.search(source.text) or SUSPICIOUS.search(context or "")
+        )
         for candidate in proposal.items:
             check = quote_check(source.text, candidate.quotation)
             classification = candidate.classification

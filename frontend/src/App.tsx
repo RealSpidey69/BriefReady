@@ -23,6 +23,7 @@ const faqs = [
 ];
 
 export default function App() {
+  const [voiceEnabled, setVoiceEnabled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [exampleVersion, setExampleVersion] = useState(0);
   return (
@@ -32,7 +33,7 @@ export default function App() {
       </a>
       <header className="nav">
         <div className="wrap nav-inner">
-          <a className="brand" href="#top" aria-label="BriefReady home">
+          <a className="brand" href="#top">
             <span className="brand-mark" aria-hidden="true">
               b.
             </span>
@@ -223,7 +224,10 @@ export default function App() {
               </div>
               <span className="tag">HUMAN REVIEW REQUIRED</span>
             </div>
-            <Workspace exampleVersion={exampleVersion} />
+            <Workspace
+              exampleVersion={exampleVersion}
+              voiceEnabled={voiceEnabled}
+            />
           </div>
         </section>
         <section className="faq wrap" id="faq">
@@ -260,7 +264,7 @@ export default function App() {
             <p>The AI proposes. People decide.</p>
             <a href="#workspace">Back to workspace ↑</a>
           </div>
-          <HealthStatus />
+          <HealthStatus onVoiceEnabled={setVoiceEnabled} />
           <div className="footer-bottom mono">
             <span>BUILT FOR THE CONVERSATION BEFORE THE PROJECT.</span>
             <span>CAPTURE / ANALYSE / REVIEW</span>

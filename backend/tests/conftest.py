@@ -14,6 +14,7 @@ def offline_providers(monkeypatch):
     monkeypatch.setenv("EVIDENCE_BACKEND", "mock")
     monkeypatch.setenv("EVIDENCE_LLM_FALLBACK", "false")
     monkeypatch.setenv("RESEARCH_ENABLED", "false")
+    monkeypatch.setenv("VOICE_ENABLED", "false")
     monkeypatch.setenv("RESEARCH_WEB_ENABLED", "false")
     monkeypatch.setenv("EVIDENCE_THRESHOLD", "0.90")
 
