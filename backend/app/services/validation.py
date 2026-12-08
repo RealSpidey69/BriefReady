@@ -36,13 +36,16 @@ class Validator:
         self.storage = storage
         self.pipeline = pipeline
 
-    def validate_session(self, session_id: str) -> SessionValidation:
+    def validate_session(
+        self, session_id: str, *, item_id: str | None = None
+    ) -> SessionValidation:
         items, sources, approvals, fingerprint = self.storage.evidence_snapshot(
             session_id
         )
         results = [
             self.pipeline.validate(item, sources, human_approved=item.id in approvals)
             for item in items
+            if item_id is None or item.id == item_id
         ]
         # Model calls run outside transactions. Reject the result if any relevant
         # source/item/approval changed while validation was in progress.

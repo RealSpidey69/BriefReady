@@ -30,6 +30,78 @@ const result = {
 const response = (body: unknown) => ({ ok: true, json: async () => body });
 
 describe('analysis workspace', () => {
+  it('previews a partial draft and refreshes evidence after accepting a client answer', async () => {
+    const question = {
+      id: 'q1',
+      text: 'Which pages do you need on day one?',
+      status: 'open',
+    };
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(response({ session: { id: 's1' } }))
+      .mockResolvedValueOnce(response(result))
+      .mockResolvedValueOnce(
+        response({
+          status: 'DRAFT - not approved',
+          fields: [{ label: 'Pages', value: 'To be confirmed' }],
+        }),
+      )
+      .mockResolvedValueOnce(
+        response({ items: result.items, questions: [question] }),
+      )
+      .mockResolvedValueOnce(
+        response({
+          questions: [],
+          items: [
+            result.items[0],
+            {
+              ...result.items[1],
+              classification: 'Confirmed',
+              quotation: 'Home and About.',
+              start: 0,
+              end: 15,
+              needs_review: false,
+            },
+          ],
+          evidence: {
+            item_id: '2',
+            status: 'needs_review',
+            reasons: ['human_approval_required'],
+            q: 1,
+            h: 0,
+            p_entailment: 1,
+            score: 0,
+            threshold: 0.9,
+            embedding_backend: 'mock',
+            entailment_backend: 'mock',
+          },
+        }),
+      );
+    vi.stubGlobal('fetch', fetcher);
+    render(<Workspace exampleVersion={1} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Analyse request' }));
+    await screen.findByText('Your initial analysis');
+    fireEvent.click(screen.getByRole('button', { name: 'Preview draft' }));
+    expect(await screen.findByText('DRAFT - not approved')).toBeInTheDocument();
+    expect(screen.getByText('To be confirmed')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Generate questions' }));
+    await screen.findByText(question.text);
+    fireEvent.change(screen.getByLabelText('Client’s answer'), {
+      target: { value: 'Home and About.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Accept answer' }));
+    expect(
+      await screen.findByText('No open or deferred questions.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(question.text)).not.toBeInTheDocument();
+    expect(screen.getByText('“Home and About.”')).toBeInTheDocument();
+    expect(screen.getByText('human approval required')).toBeInTheDocument();
+    expect(JSON.parse(fetcher.mock.calls[4][1].body)).toEqual({
+      action: 'accept',
+      text: 'Home and About.',
+    });
+  });
+
   it('labels validation as illustrative and keeps unapproved items in review', async () => {
     vi.stubGlobal(
       'fetch',

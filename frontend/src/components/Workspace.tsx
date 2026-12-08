@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import Arrow from './Arrow';
+import Clarification, {
+  type AnswerAction,
+  type Draft,
+  type Question,
+} from './Clarification';
 
 type Item = {
   id: string;
@@ -15,6 +20,10 @@ type Analysis = {
   items: Item[];
   status: string;
   review_reasons: string[];
+};
+type ClarificationState = {
+  questions: Question[];
+  items: Item[];
 };
 type EvidenceCheck = {
   item_id: string;
@@ -61,6 +70,9 @@ export default function Workspace({
   const [validating, setValidating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [clarifying, setClarifying] = useState(false);
+  const [questions, setQuestions] = useState<Question[] | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
   const [filter, setFilter] = useState('All');
   const usedExample = useRef(0);
   useEffect(() => {
@@ -126,6 +138,8 @@ export default function Workspace({
       setSessionId(null);
       setResult(null);
       setValidation(null);
+      setQuestions(null);
+      setDraft(null);
       setText('');
       setFilter('All');
     } catch {
@@ -152,6 +166,63 @@ export default function Workspace({
       );
     } finally {
       setValidating(false);
+    }
+  }
+
+  async function clarify(action: 'generate' | 'draft'): Promise<void> {
+    if (!sessionId) return;
+    setClarifying(true);
+    setError('');
+    try {
+      if (action === 'draft') {
+        setDraft(await request<Draft>(`/sessions/${sessionId}/brief/draft`));
+      } else {
+        const state = await request<ClarificationState>(
+          `/sessions/${sessionId}/questions/generate`,
+          { method: 'POST' },
+        );
+        setQuestions(state.questions);
+        setResult((current) => current && { ...current, items: state.items });
+      }
+    } catch {
+      setError(
+        action === 'draft'
+          ? 'The draft could not load. Please try again.'
+          : 'Questions could not load. Please try again.',
+      );
+    } finally {
+      setClarifying(false);
+    }
+  }
+
+  async function respond(
+    questionId: string,
+    action: AnswerAction,
+    text: string,
+  ) {
+    if (!sessionId) return false;
+    setClarifying(true);
+    setError('');
+    try {
+      const state = await request<
+        ClarificationState & { evidence: EvidenceCheck }
+      >(`/sessions/${sessionId}/questions/${questionId}/respond`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, text }),
+      });
+      setQuestions(state.questions);
+      setResult((current) => current && { ...current, items: state.items });
+      setValidation([state.evidence]);
+      setDraft(null);
+      return true;
+    } catch {
+      setError(
+        'The response could not be saved or confirmed. Please retry or refresh questions.',
+      );
+      return false;
+    } finally {
+      setClarifying(false);
     }
   }
 
@@ -210,7 +281,7 @@ export default function Workspace({
           {sessionId && (
             <button
               className="text-button"
-              disabled={busy || validating}
+              disabled={busy || validating || clarifying}
               onClick={() => void reset()}
             >
               Delete session
@@ -261,7 +332,9 @@ export default function Workspace({
         {result && (
           <>
             <div className="result-top">
-              <h3>Your initial analysis</h3>
+              <h3>
+                {questions ? 'Current analysis' : 'Your initial analysis'}
+              </h3>
               <span className="tag">
                 {result.provider === 'mock'
                   ? 'LOCAL MOCK'
@@ -300,7 +373,7 @@ export default function Workspace({
                 <div className="validation-panel">
                   <button
                     className="button ghost small"
-                    disabled={busy || validating}
+                    disabled={busy || validating || clarifying}
                     onClick={() => void validateEvidence()}
                   >
                     {validating ? 'Validating evidence…' : 'Validate evidence'}
@@ -310,6 +383,14 @@ export default function Workspace({
                     probability. Validation does not approve items.
                   </p>
                 </div>
+                <Clarification
+                  questions={questions}
+                  draft={draft}
+                  busy={busy || validating || clarifying}
+                  generate={() => clarify('generate')}
+                  preview={() => clarify('draft')}
+                  respond={respond}
+                />
                 <div className="results">
                   {visible.map((item) => (
                     <article className="result-item" key={item.id}>

@@ -1,6 +1,6 @@
 # BriefReady
 
-Phase 3 evidence validation for an evidence-linked project brief tool. The backend captures requests, proposes Confirmed/Unclear/Missing items, and validates evidence through Q / cosine retrieval / entailment / human approval. Claude, OpenAI, and deterministic mocks share validated interfaces. The frontend adapts the supplied Vault design into a monochrome capture/analysis workspace with diagnostic validation. Clarification, brief generation, and planning workflows are not implemented yet.
+BriefReady turns client requests into evidence-linked project proposals. Phase 4 adds a clarification loop with prioritized questions, verbatim client answers, and a partial draft preview. The workspace also shows evidence diagnostics for Confirmed, Unclear, and Missing items.
 
 ## Requirements
 
@@ -89,9 +89,9 @@ After analysis, choose **Validate evidence** in the workspace, or call:
 curl --fail -X POST http://127.0.0.1:8004/sessions/SESSION_ID/validate
 ```
 
-The response contains per-item `pass` / `needs_review`, reasons, Q, H, P(E), diagnostic score, threshold, retrieved candidates, checked source IDs, and configured backend labels. `eligible_item_ids` includes only passing items. The golden example remains in review because it has no human approvals. Validation never changes approval status or grants commitments. The HTTP approval and clarification workflows are not implemented yet.
+The response contains per-item `pass` / `needs_review`, reasons, Q, H, P(E), diagnostic score, threshold, retrieved candidates, checked source IDs, and configured backend labels. `eligible_item_ids` includes only passing items. The golden example remains in review because it has no human approvals. Validation never changes approval status or grants commitments. HTTP approval is planned for a later phase.
 
-The pipeline checks Q and stored offsets first, retrieves candidate spans with NumPy cosine, then evaluates the complete supporting document and every verified client source for contradictions before applying H. Similarity never substitutes for Q or entailment. Research, AI proposals, unverified responses, and other sessions are excluded as evidence. H requires an approved item and an explicit, current human approval audit event. A source response is usable only after internal `Storage.verify_response(source_id, actor="reviewer")`; original user-captured requests are eligible automatically. Verification and approval are internal service actions, not authenticated identity claims.
+The pipeline checks Q and stored offsets first, retrieves candidate spans with NumPy cosine, then evaluates the complete supporting document and every verified client source for contradictions before applying H. Similarity never substitutes for Q or entailment. Research, AI proposals, unverified responses, and other sessions are excluded as evidence. H requires an approved item and an explicit, current human approval audit event. Original client requests are eligible automatically. Client answers become eligible when a reviewer accepts or corrects a concrete answer in the clarification workflow, or through internal `Storage.verify_response`. Verification records a user action in this local workflow. It does not authenticate the reviewer or client.
 
 `V = Q × H × P(E)` and the default threshold **0.90** are **illustrative diagnostics, not validated probabilities**. Neutral, contradiction, missing/unverified evidence, open review flags, no approval, component errors, or a session change during validation all force review regardless of score. Validation is a read-only snapshot; consumers must revalidate current state before using an item in a future approved brief. No brief exporter exists yet.
 
@@ -118,7 +118,25 @@ To enable an LLM fallback for local NLI errors, set `EVIDENCE_LLM_FALLBACK=true`
 
 Tests exercise the local model adapters with stubbed libraries and the LLM adapters with mocked HTTP. Actual model weights and live provider inference have not been run or benchmarked. The optional model dependencies are not required by the default test suite.
 
-The first schema-valid analysis is stored atomically as an immutable audit snapshot alongside its items. Repeating the endpoint returns that snapshot, including any unresolved items, without new provider calls or duplicate records. It is the initial analysis, not a view of later user edits. Failed schema/provider attempts are audited with no items and can be retried by calling the endpoint again. The adaptive reanalysis loop belongs to Phase 4.
+The first schema-valid analysis is stored atomically as an immutable audit snapshot alongside its items. Repeating the endpoint returns that snapshot, including any unresolved items, without new provider calls or duplicate records. It is the initial analysis, not a view of later user edits. Failed schema/provider attempts are audited with no items and can be retried by calling the endpoint again. The clarification endpoints return current items, including updates made after the initial analysis.
+
+## Clarify a request (Phase 4)
+
+After analysis, choose **Generate questions** under **Ask the client**. Questions about scope and timing appear first for the website example. Enter an answer in the client's own words, then choose **Accept answer** or **Save corrected answer**. **Reject** closes the question and leaves its item unresolved. **Defer** keeps the question available below open questions. Recognized vague answers leave the question open with a follow-up. **Preview draft** works with open or deferred questions and renders unresolved values as “To be confirmed.”
+
+With a session ID from the earlier steps:
+
+```sh
+curl --fail -X POST http://127.0.0.1:8004/sessions/SESSION_ID/questions/generate
+curl --fail -X POST http://127.0.0.1:8004/sessions/SESSION_ID/questions/QUESTION_ID/respond \
+  -H 'Content-Type: application/json' \
+  -d '{"action":"accept","text":"Home, About and Contact."}'
+curl --fail http://127.0.0.1:8004/sessions/SESSION_ID/brief/draft
+```
+
+Generation returns open and deferred questions and the current items. A response returns those lists, the recorded answer, and a fresh validation diagnostic for the affected item. Accept and edit require nonblank text, up to 2,000 characters. Text is stored verbatim. Reject and defer accept an optional note, which stays outside verified evidence. Repeating the latest identical response returns the recorded answer. A different response on a closed question returns 409.
+
+Concrete accepted and corrected answers update the linked item to Confirmed with exact offsets into a verified `client_response`. The item remains proposed and still requires human approval for validation to pass. Question wording, priorities, and ambiguity checks use deterministic English rules with a generic prompt for unfamiliar categories. The reviewer decides whether the submitted text accurately answers the question. The draft preview is read-only and marked `DRAFT - not approved`.
 
 ## AI configuration
 

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import hashlib
 import sqlite3
 from contextlib import contextmanager
@@ -38,7 +40,7 @@ class Storage:
         self.path = path
 
     def verify_response(self, source_id: str, *, actor: str) -> SourceDocument:
-        """Explicit internal human verification; no response workflow is added yet."""
+        """Record explicit human verification of a client response."""
         if not actor.strip() or actor == "system":
             raise ValueError("Human actor required")
         with self.transaction() as connection:
@@ -129,11 +131,14 @@ class Storage:
             raise ValueError("Use get_session for a session")
         with self.transaction() as connection:
             self._get(connection, Session, session_id)
-            rows = connection.execute(
-                f"SELECT data FROM {TABLES[model]} WHERE session_id = ? ORDER BY rowid",
-                (session_id,),
-            ).fetchall()
-            return [model.model_validate_json(row[0]) for row in rows]
+            return self._list(connection, model, session_id)
+
+    def _list(self, connection, model: type[R], session_id: str) -> list[R]:
+        rows = connection.execute(
+            f"SELECT data FROM {TABLES[model]} WHERE session_id = ? ORDER BY rowid",
+            (session_id,),
+        ).fetchall()
+        return [model.model_validate_json(row[0]) for row in rows]
 
     def _write(self, connection, record: R, *, insert: bool) -> R:
         # Revalidate even model_copy/model_construct records passed by callers.
@@ -282,6 +287,7 @@ class Storage:
             if model is Item:
                 data.update(
                     quote_valid=None,
+                    clarification_claim=None,
                     needs_review=True,
                     review_reasons=["item_edited_requires_revalidation"],
                 )

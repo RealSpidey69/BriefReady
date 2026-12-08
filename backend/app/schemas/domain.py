@@ -69,6 +69,7 @@ class Item(Approvable):
     review_reasons: list[str] = Field(default_factory=list)
     proposed_quotation: str | None = None
     quote_valid: bool | None = None
+    clarification_claim: Text | None = None
 
     @model_validator(mode="after")
     def evidence_shape(self) -> Self:

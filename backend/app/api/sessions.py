@@ -2,8 +2,15 @@ from fastapi import APIRouter, HTTPException, Response
 
 from app.evidence.types import SessionValidation
 from app.schemas.analysis import AnalysisResult
+from app.schemas.clarification import (
+    ClarificationResult,
+    ClarificationState,
+    DraftPreview,
+    QuestionResponse,
+)
 from app.schemas.domain import Session, SessionCreate, SessionDetail
 from app.services.analysis import AnalysisInputError, Analyzer
+from app.services.clarification import ClarificationConflict, Clarifier
 from app.services.storage import NotFoundError, Storage
 from app.services.validation import Validator
 
@@ -12,6 +19,36 @@ def session_router(
     storage: Storage, analyzer: Analyzer, validator: Validator
 ) -> APIRouter:
     router = APIRouter(prefix="/sessions", tags=["sessions"])
+
+    clarifier = Clarifier(storage, validator)
+
+    @router.post("/{session_id}/questions/generate", response_model=ClarificationState)
+    def generate_questions(session_id: str):
+        try:
+            return clarifier.generate(session_id)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail="Session not found") from error
+
+    @router.post(
+        "/{session_id}/questions/{question_id}/respond",
+        response_model=ClarificationResult,
+    )
+    def respond(session_id: str, question_id: str, response: QuestionResponse):
+        try:
+            return clarifier.respond(session_id, question_id, response)
+        except NotFoundError as error:
+            raise HTTPException(
+                status_code=404, detail="Question or session not found"
+            ) from error
+        except ClarificationConflict as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+
+    @router.get("/{session_id}/brief/draft", response_model=DraftPreview)
+    def draft_preview(session_id: str):
+        try:
+            return clarifier.draft(session_id)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail="Session not found") from error
 
     @router.post("/{session_id}/validate", response_model=SessionValidation)
     def validate(session_id: str):

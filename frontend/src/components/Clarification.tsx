@@ -1,0 +1,154 @@
+import { useState } from 'react';
+
+export type Question = {
+  id: string;
+  text: string;
+  status: 'open' | 'deferred';
+};
+
+export type AnswerAction = 'accept' | 'edit' | 'reject' | 'defer';
+
+export type Draft = {
+  status: string;
+  fields: { label: string; value: string }[];
+};
+
+function QuestionCard({
+  question,
+  busy,
+  respond,
+}: {
+  question: Question;
+  busy: boolean;
+  respond: (id: string, action: AnswerAction, text: string) => Promise<boolean>;
+}) {
+  const [text, setText] = useState('');
+
+  async function submit(action: AnswerAction) {
+    if (await respond(question.id, action, text)) setText('');
+  }
+
+  return (
+    <li className="result-item question-card">
+      <h4>{question.text}</h4>
+      {question.status === 'deferred' && (
+        <p className="result-note">Deferred</p>
+      )}
+      <label htmlFor={`answer-${question.id}`}>Client’s answer</label>
+      <textarea
+        id={`answer-${question.id}`}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        disabled={busy}
+        maxLength={2000}
+        rows={3}
+      />
+      <div className="clarification-actions">
+        <button
+          className="button small"
+          disabled={busy || !text.trim()}
+          onClick={() => void submit('accept')}
+        >
+          Accept answer
+        </button>
+        <button
+          className="button ghost small"
+          disabled={busy || !text.trim()}
+          onClick={() => void submit('edit')}
+        >
+          Save corrected answer
+        </button>
+        <button
+          className="text-button"
+          disabled={busy}
+          onClick={() => void submit('reject')}
+        >
+          Reject
+        </button>
+        <button
+          className="text-button"
+          disabled={busy || question.status === 'deferred'}
+          onClick={() => void submit('defer')}
+        >
+          Defer
+        </button>
+      </div>
+    </li>
+  );
+}
+
+export default function Clarification({
+  questions,
+  draft,
+  busy,
+  generate,
+  preview,
+  respond,
+}: {
+  questions: Question[] | null;
+  draft: Draft | null;
+  busy: boolean;
+  generate: () => Promise<void>;
+  preview: () => Promise<void>;
+  respond: (id: string, action: AnswerAction, text: string) => Promise<boolean>;
+}) {
+  return (
+    <section
+      className="clarification-panel"
+      aria-labelledby="clarification-title"
+      aria-busy={busy}
+    >
+      <h3 id="clarification-title">Ask the client</h3>
+      <div className="clarification-actions">
+        <button
+          className="button ghost small"
+          disabled={busy}
+          onClick={() => void generate()}
+        >
+          {questions ? 'Refresh questions' : 'Generate questions'}
+        </button>
+        <button
+          className="button ghost small"
+          disabled={busy}
+          onClick={() => void preview()}
+        >
+          Preview draft
+        </button>
+      </div>
+      {!!questions?.length && (
+        <>
+          <p className="result-note">
+            Enter the client’s words. Use Save corrected answer if you’ve
+            corrected the text with the client.
+          </p>
+          <ol className="question-list">
+            {questions.map((question) => (
+              <QuestionCard
+                key={question.id}
+                question={question}
+                busy={busy}
+                respond={respond}
+              />
+            ))}
+          </ol>
+        </>
+      )}
+      {questions?.length === 0 && (
+        <p className="result-note">No open or deferred questions.</p>
+      )}
+      {draft && (
+        <section className="draft-preview" aria-label="Draft preview">
+          <h4>{draft.status}</h4>
+          <dl>
+            {draft.fields.map(({ label, value }, index) => (
+              <div key={index}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+    </section>
+  );
+}

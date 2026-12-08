@@ -6,7 +6,7 @@ import Arrow from './components/Arrow';
 const faqs = [
   [
     'What does Confirmed mean?',
-    'The proposed item has an exact quotation in your request. It is still a proposal, not an approved commitment. A matching quotation alone does not prove the interpretation is correct.',
+    'The proposed item has an exact quotation from the request or a verified client answer. It is still a proposal, not an approved commitment. A matching quotation alone does not prove the interpretation is correct.',
   ],
   [
     'Does BriefReady fill in the gaps?',
@@ -18,7 +18,7 @@ const faqs = [
   ],
   [
     'Can I generate an approved brief yet?',
-    'Not yet. Capture and initial analysis are available. The clarification loop, editable briefs, and approved project plans are planned for later phases.',
+    'You can preview a draft while questions are still open. Brief approval is planned for a later phase.',
   ],
 ];
 

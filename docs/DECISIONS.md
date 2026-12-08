@@ -62,3 +62,10 @@
 - LLM fallback is explicit opt-in for local NLI errors only, never for neutral or contradiction outcomes. Reuse provider transports with an injectable output schema so Claude receives the NLI schema rather than the analysis schema. Use versioned untrusted-data NLI prompts and one schema retry.
 - Default threshold 0.90 and V=Q×H×P(E) are illustrative diagnostics, not validated probabilities. Hard review gates remain independent of this number. UI exposes this label along with Q/H/P(E), configured NLI backend, threshold, and review reasons.
 - Model adapters are tested using stubs/mocked transports. Real model inference, downloads, and live LLM quality are not claimed. No Phase 4 question loop or Phase 5 approval UI is introduced.
+
+## Phase 4
+
+- Generate deterministic English prompts for unresolved analysis items. Use known decision priorities and a generic fallback. Reuse the existing question ID for a follow-up after a recognized vague answer. Deferred questions remain visible after open questions. Rejected questions close and leave the underlying item unresolved.
+- Treat accept as recording the client's words and edit as submitting a corrected answer confirmed with the client. Both require explicit nonblank text. Apply conservative phrase checks to ask for specificity when necessary. The reviewer is responsible for matching a concrete answer to the question. No provider invents an answer or interprets rejected or deferred notes as evidence.
+- Commit source, answer, question, item, approval invalidation, and audit updates together in SQLite. An identical retry reuses the latest answer for that question. Revalidate the affected item after commit without holding a database lock through model calls. Use the explicit answer as the claim for that item and preserve the separate approval gate. The stored initial analysis remains a historical snapshot.
+- Meet the partial draft requirement with a read-only preview of current items. Display confirmed quotations and mark unresolved values “To be confirmed.” The preview is always a draft. Editable briefs, checklists, export, and approval belong to Phase 5.
