@@ -1,0 +1,30 @@
+{
+  "id": "web-development",
+  "name": "Web development",
+  "terms": [
+    "website",
+    "web development",
+    "web app",
+    "landing page",
+    "ecommerce"
+  ],
+  "publisher": "MDN Web Docs",
+  "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development",
+  "topics": [
+    {
+      "item_label": "pages",
+      "title": "Launch pages",
+      "question": "Which pages and visitor tasks need to work on launch day?"
+    },
+    {
+      "item_label": "definition of done",
+      "title": "Browser and device coverage",
+      "question": "Which browsers and screen sizes should we check before launch?"
+    },
+    {
+      "item_label": "content owner",
+      "title": "Content handoff",
+      "question": "Who will provide and approve the text, images, and other page content?"
+    }
+  ]
+}

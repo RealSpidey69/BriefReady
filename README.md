@@ -180,6 +180,22 @@ Send `{"action":"approve","revision":"ENTRY_UPDATED_AT"}` for approval. Other ac
 
 The plan copies scope only when the approved field wording occurs verbatim in its client quotation. Restore the client’s wording if a paraphrased field is omitted. Dates come from those same passages. The final brief exports approved milestones and ends with the approved definition of done. A linked criterion requires both its own approval and its milestone’s approval. If the brief changes, propose a plan for the new approved revision.
 
+## Use optional research (Phase 7)
+
+Set `RESEARCH_ENABLED=true` in `.env` and restart the backend. Analyse a request, then choose **Find research suggestions**. The panel shows a curated checklist and public reference for the matching domain. Run research before **Generate questions** to use its curated wording for applicable open decisions. Existing questions retain their wording.
+
+The local library in `backend/data/kb/` covers web development, mobile apps, branding/design, data/ML, and content writing. Domain matching and NumPy ranking run locally. The stored result has source type `research`. Verified client quotations and answers supply evidence for the brief and plan.
+
+For optional live excerpts, install the extra and set `RESEARCH_WEB_ENABLED=true` alongside the main flag:
+
+```sh
+.venv/bin/python -m pip install -e './backend[research]'
+```
+
+The server fetches a fixed public reference URL for the chosen domain. Requests carry no client text, client identifiers, or search query. The fetcher requires allow-listed HTTPS, checks all resolved addresses, connects to a checked address with hostname-verified TLS, refuses redirects, and caps streamed HTML at 256 KiB. The panel renders a short plain-text excerpt. If a live page is inaccessible or exceeds the limits, curated suggestions remain available. The live excerpt is kept out of question generation.
+
+With research enabled, the API is `POST /sessions/SESSION_ID/research`. Both feature flags default to false. The existing capture, clarify, brief, and plan workflow works with both flags off.
+
 ## AI configuration
 
 Default `LLM_PROVIDER=mock` makes no external calls. To use a live provider, set server-side `.env` values and restart the backend:

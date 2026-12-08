@@ -9,6 +9,7 @@ from app.config import Settings
 from app.db import check_database, initialize_database
 from app.llm.providers import Provider, select_provider
 from app.services.analysis import Analyzer
+from app.services.research import Researcher
 from app.services.storage import Storage
 from app.services.validation import Validator, build_pipeline
 
@@ -37,7 +38,12 @@ def create_app(
     )
     application.include_router(
         session_router(
-            storage, analyzer, Validator(storage, build_pipeline(configuration))
+            storage,
+            analyzer,
+            Validator(storage, build_pipeline(configuration)),
+            Researcher(storage, web_enabled=configuration.research_web_enabled)
+            if configuration.research_enabled
+            else None,
         )
     )
 

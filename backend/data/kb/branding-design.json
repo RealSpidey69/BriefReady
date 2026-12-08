@@ -1,0 +1,30 @@
+{
+  "id": "branding-design",
+  "name": "Branding and design",
+  "terms": [
+    "branding",
+    "brand identity",
+    "logo",
+    "graphic design",
+    "redesign"
+  ],
+  "publisher": "W3C Web Accessibility Initiative",
+  "url": "https://www.w3.org/WAI/tips/designing/",
+  "topics": [
+    {
+      "item_label": "visual style",
+      "title": "Visual direction",
+      "question": "Which existing brand assets and examples should guide the visual direction?"
+    },
+    {
+      "item_label": "project scope",
+      "title": "Files and formats",
+      "question": "What brand assets and file formats should be delivered?"
+    },
+    {
+      "item_label": "definition of done",
+      "title": "Design review",
+      "question": "Who will approve the visuals, and what should they check?"
+    }
+  ]
+}

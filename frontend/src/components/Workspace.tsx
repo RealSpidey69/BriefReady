@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Arrow from './Arrow';
 import BriefEditor from './BriefEditor';
+import ResearchPanel from './ResearchPanel';
 import Clarification, {
   type AnswerAction,
   type Draft,
@@ -40,7 +41,11 @@ type EvidenceCheck = {
 };
 const example = 'Build a modern website quickly.';
 
-async function request<T>(url: string, options?: RequestInit): Promise<T> {
+async function request<T>(
+  url: string,
+  options?: RequestInit,
+  onResponse?: (response: Response) => void,
+): Promise<T> {
   const response = await fetch(url, {
     ...options,
     signal: AbortSignal.timeout(125000),
@@ -56,6 +61,7 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
       );
     throw new Error('The request could not be completed. Please try again.');
   }
+  onResponse?.(response);
   return response.json();
 }
 
@@ -77,6 +83,8 @@ export default function Workspace({
   const [filter, setFilter] = useState('All');
   const [editingBrief, setEditingBrief] = useState(false);
   const [briefStatus, setBriefStatus] = useState('');
+  const [researchEnabled, setResearchEnabled] = useState(false);
+  const [researching, setResearching] = useState(false);
   const [evidenceVersion, setEvidenceVersion] = useState(0);
   const usedExample = useRef(0);
   useEffect(() => {
@@ -99,6 +107,10 @@ export default function Workspace({
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ original_request: text }),
           },
+          (response) =>
+            setResearchEnabled(
+              response.headers?.get('X-BriefReady-Research') === 'enabled',
+            ),
         );
         id = created.session.id;
         setSessionId(id);
@@ -145,6 +157,7 @@ export default function Workspace({
       setQuestions(null);
       setDraft(null);
       setBriefStatus('');
+      setResearchEnabled(false);
       setEvidenceVersion(0);
       setText('');
       setFilter('All');
@@ -325,7 +338,13 @@ export default function Workspace({
             {sessionId && (
               <button
                 className="text-button"
-                disabled={busy || validating || clarifying || editingBrief}
+                disabled={
+                  busy ||
+                  validating ||
+                  clarifying ||
+                  editingBrief ||
+                  researching
+                }
                 onClick={() => void reset()}
               >
                 Delete session
@@ -418,7 +437,11 @@ export default function Workspace({
                     <button
                       className="button ghost small"
                       disabled={
-                        busy || validating || clarifying || editingBrief
+                        busy ||
+                        validating ||
+                        clarifying ||
+                        editingBrief ||
+                        researching
                       }
                       onClick={() => void validateEvidence()}
                     >
@@ -498,11 +521,22 @@ export default function Workspace({
       </div>
       {sessionId && !!result?.items.length && (
         <div className="workbench-decisions">
+          {researchEnabled && (
+            <ResearchPanel
+              sessionId={sessionId}
+              blocked={
+                busy || validating || clarifying || editingBrief || researching
+              }
+              onBusy={setResearching}
+            />
+          )}
           <Clarification
             sessionId={sessionId}
             questions={questions}
             draft={draft}
-            busy={busy || validating || clarifying || editingBrief}
+            busy={
+              busy || validating || clarifying || editingBrief || researching
+            }
             generate={() => clarify('generate')}
             preview={() => clarify('draft')}
             respond={respond}
@@ -510,7 +544,9 @@ export default function Workspace({
           <BriefEditor
             sessionId={sessionId}
             evidenceVersion={evidenceVersion}
-            blocked={busy || validating || clarifying || editingBrief}
+            blocked={
+              busy || validating || clarifying || editingBrief || researching
+            }
             onBusy={setEditingBrief}
             onStatus={setBriefStatus}
           />

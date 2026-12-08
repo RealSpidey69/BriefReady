@@ -14,24 +14,38 @@ from app.schemas.clarification import (
 )
 from app.schemas.domain import Session, SessionCreate, SessionDetail
 from app.schemas.plan import PlanDecision, PlanView
+from app.schemas.research import ResearchResult
 from app.services.analysis import AnalysisInputError, Analyzer
 from app.services.brief import BriefConflict, BriefService
 from app.services.clarification import ClarificationConflict, Clarifier
 from app.services.plan import PlanConflict, Planner
+from app.services.research import Researcher
 from app.services.storage import NotFoundError, Storage
 from app.services.validation import Validator
 
 
 def session_router(
-    storage: Storage, analyzer: Analyzer, validator: Validator
+    storage: Storage,
+    analyzer: Analyzer,
+    validator: Validator,
+    researcher: Researcher | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/sessions", tags=["sessions"])
 
-    clarifier = Clarifier(storage, validator)
+    clarifier = Clarifier(storage, validator, researcher)
 
     briefs = BriefService(storage, validator.pipeline)
 
     planner = Planner(storage)
+
+    if researcher is not None:
+
+        @router.post("/{session_id}/research", response_model=ResearchResult)
+        def research(session_id: str):
+            try:
+                return researcher.run(session_id)
+            except NotFoundError as error:
+                raise HTTPException(status_code=404, detail=str(error)) from error
 
     @router.post("/{session_id}/plan/propose", response_model=PlanView)
     def propose_plan(session_id: str):
@@ -131,7 +145,7 @@ def session_router(
             raise HTTPException(status_code=404, detail="Session not found") from error
 
     @router.post("", response_model=SessionDetail, status_code=201)
-    def create_session(request: SessionCreate):
+    def create_session(request: SessionCreate, response: Response):
         if (
             not request.original_request.strip()
             or len(request.original_request) > analyzer.max_chars
@@ -140,6 +154,8 @@ def session_router(
                 status_code=422,
                 detail=f"Text required; limit: {analyzer.max_chars} characters",
             )
+        if researcher is not None:
+            response.headers["X-BriefReady-Research"] = "enabled"
         return storage.create_session(request)
 
     @router.post("/{session_id}/analyse", response_model=AnalysisResult)

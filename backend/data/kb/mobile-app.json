@@ -1,0 +1,29 @@
+{
+  "id": "mobile-app",
+  "name": "Mobile app",
+  "terms": [
+    "mobile app",
+    "android",
+    "ios",
+    "iphone app"
+  ],
+  "publisher": "Android Developers",
+  "url": "https://developer.android.com/docs",
+  "topics": [
+    {
+      "item_label": "project scope",
+      "title": "Platforms and core tasks",
+      "question": "Which devices and core tasks should the first release support?"
+    },
+    {
+      "item_label": "definition of done",
+      "title": "Device testing",
+      "question": "Which devices and app flows should we test before release?"
+    },
+    {
+      "item_label": "deadline",
+      "title": "Release timing",
+      "question": "When should the first release be ready for review or submission?"
+    }
+  ]
+}

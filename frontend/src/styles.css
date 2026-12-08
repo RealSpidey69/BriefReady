@@ -1213,3 +1213,37 @@ footer {
   text-transform: capitalize;
   font-weight: 650;
 }
+
+.research-panel {
+  padding: 16px;
+  margin-block-end: 20px;
+  border: 1px solid #9da9c0;
+  background: #f3f6fc;
+  overflow-wrap: anywhere;
+}
+
+.research-panel h3 {
+  margin: 0;
+}
+
+.research-panel h4 {
+  margin-block-end: 8px;
+}
+
+.research-panel ul {
+  padding-inline-start: 20px;
+}
+
+.research-panel li p {
+  margin: 0 0 8px;
+}
+
+.research-panel a {
+  text-decoration: underline;
+}
+
+.research-panel blockquote {
+  margin-inline: 0;
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid #65718a;
+}

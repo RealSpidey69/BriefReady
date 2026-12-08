@@ -83,3 +83,9 @@
 - Require an approved brief before planning. Use deterministic, extractive templates. A field participates only if its approved wording is present verbatim in its verified quotation. This preserves scope reductions and excludes paraphrased or inserted dates. Deadline and completion fields become standalone checks.
 - Allow edits through delivery or review wording templates. The underlying output and client quotation are fixed by the approved brief. Every edit returns the entry to proposed. Individual decisions are audited and compare the entry version under the SQLite write lock.
 - Bind plan rows to the exact approved brief revision via optional JSON fields on existing records. Keep old rows for audit history. Only the current revision can be edited or exported. A criterion attached to a milestone is exported only when both are approved, and the brief ends with the resulting definition of done.
+
+## Phase 7
+
+- Make the local research stage opt-in and require a separate flag for live excerpts. Use five curated, provenance-linked checklists. Match topical terms before ranking candidates with existing NumPy cosine and hashed word vectors. Unmatched requests stay local.
+- Use a fixed reference URL per domain instead of a general search endpoint. Require allow-listed HTTPS and only public DNS answers, pin the connection to the checked address, verify TLS against the original hostname, and disable redirect processing and proxies. Bound response time and size. Strip active and hidden elements and display only plain-text excerpts.
+- Keep results as research source records. Use curated questions for newly generated questions linked to existing unresolved items. Excerpts stay in the reference panel. Research never creates requirements, modifies classifications, verifies a source, or approves a decision.

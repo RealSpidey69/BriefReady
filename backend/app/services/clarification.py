@@ -20,6 +20,7 @@ from app.schemas.domain import (
     now,
 )
 from app.services.analysis import SUSPICIOUS
+from app.services.research import Researcher
 from app.services.storage import NotFoundError, Storage
 from app.services.validation import Validator
 
@@ -45,9 +46,15 @@ class ClarificationConflict(ValueError):
 
 
 class Clarifier:
-    def __init__(self, storage: Storage, validator: Validator):
+    def __init__(
+        self,
+        storage: Storage,
+        validator: Validator,
+        researcher: Researcher | None = None,
+    ):
         self.storage = storage
         self.validator = validator
+        self.researcher = researcher
 
     def _state(self, connection: Connection, session_id: str) -> ClarificationState:
         items = self.storage._list(connection, Item, session_id)
@@ -74,6 +81,11 @@ class Clarifier:
             existing = {
                 q.item_id for q in self.storage._list(connection, Question, session_id)
             }
+            hints = (
+                self.researcher.question_hints(connection, session_id)
+                if self.researcher is not None
+                else {}
+            )
             for item in state.items:
                 if (
                     item.classification == Classification.CONFIRMED
@@ -89,7 +101,7 @@ class Clarifier:
                     Question(
                         session_id=session_id,
                         item_id=item.id,
-                        text=text,
+                        text=hints.get(item.label.casefold(), text),
                         priority=priority,
                     ),
                     insert=True,
