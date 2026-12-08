@@ -256,7 +256,7 @@ export default function Workspace({
               : !result?.items.length
                 ? 1
                 : briefStatus === 'APPROVED'
-                  ? 6
+                  ? 5
                   : briefStatus
                     ? 4
                     : 3;

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import PlanEditor from './PlanEditor';
 
 type Brief = {
   revision: string;
@@ -239,6 +240,20 @@ export default function BriefEditor({
           readOnly
           value={copyFallback}
           rows={6}
+        />
+      )}
+      {brief?.status === 'APPROVED' && !stale && (
+        <PlanEditor
+          key={brief.revision}
+          sessionId={sessionId}
+          blocked={blocked || dirty}
+          onBusy={(working) => {
+            if (working) {
+              setCopyFallback('');
+              setNotice('');
+            }
+            onBusy(working);
+          }}
         />
       )}
     </section>

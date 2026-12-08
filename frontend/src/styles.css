@@ -1171,3 +1171,45 @@ footer {
   grid-column: 1 / -1;
   border-inline-end: 0;
 }
+
+.plan-editor {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  justify-items: start;
+  border-top: 1px solid var(--line);
+  padding-block-start: 16px;
+}
+
+.plan-item,
+.plan-milestone {
+  display: grid;
+  width: 100%;
+  gap: 10px;
+}
+
+.plan-item {
+  justify-items: start;
+  border: 1px solid var(--line);
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+
+.plan-item h5 {
+  margin: 0;
+}
+
+.plan-item p {
+  white-space: pre-wrap;
+}
+
+.plan-item label {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.plan-entry-status {
+  text-transform: capitalize;
+  font-weight: 650;
+}

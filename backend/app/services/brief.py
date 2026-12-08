@@ -14,6 +14,7 @@ from app.schemas.domain import (
     SourceType,
     now,
 )
+from app.services.plan import Planner
 from app.services.storage import NotFoundError, Storage
 
 PENDING = "To be confirmed"
@@ -290,7 +291,13 @@ class BriefService:
 
     def export(self, session_id: str, *, markdown: bool) -> str:
         with self.storage.transaction() as connection:
-            view = self._view(connection, self._require(connection, session_id))
+            brief = self._require(connection, session_id)
+            view = self._view(connection, brief)
+            plan = (
+                Planner(self.storage).view(connection, brief)
+                if brief.approval_status == ApprovalStatus.APPROVED
+                else None
+            )
         lines = [
             "# Project brief" if markdown else "Project brief",
             view.status,
@@ -307,4 +314,36 @@ class BriefService:
                 for entry in view.checklist
             ],
         ]
+        milestones = (
+            [
+                entry
+                for entry in plan.milestones
+                if entry.approval_status == ApprovalStatus.APPROVED
+            ]
+            if plan
+            else []
+        )
+        if milestones:
+            lines.extend(
+                (
+                    "",
+                    "## Milestones" if markdown else "Milestones",
+                    *(
+                        f"- {entry.title}: {entry.expected_output}"
+                        for entry in milestones
+                    ),
+                )
+            )
+        done = (
+            [f"- {entry.text}" for entry in plan.approved_definition_of_done]
+            if plan
+            else []
+        )
+        lines.extend(
+            (
+                "",
+                "## Definition of done" if markdown else "Definition of done",
+                *(done or [PENDING]),
+            )
+        )
         return "\n".join(lines) + "\n"

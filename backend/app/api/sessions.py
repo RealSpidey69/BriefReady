@@ -13,9 +13,11 @@ from app.schemas.clarification import (
     QuestionResponse,
 )
 from app.schemas.domain import Session, SessionCreate, SessionDetail
+from app.schemas.plan import PlanDecision, PlanView
 from app.services.analysis import AnalysisInputError, Analyzer
 from app.services.brief import BriefConflict, BriefService
 from app.services.clarification import ClarificationConflict, Clarifier
+from app.services.plan import PlanConflict, Planner
 from app.services.storage import NotFoundError, Storage
 from app.services.validation import Validator
 
@@ -28,6 +30,31 @@ def session_router(
     clarifier = Clarifier(storage, validator)
 
     briefs = BriefService(storage, validator.pipeline)
+
+    planner = Planner(storage)
+
+    @router.post("/{session_id}/plan/propose", response_model=PlanView)
+    def propose_plan(session_id: str):
+        try:
+            return planner.propose(session_id)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        except PlanConflict as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+
+    @router.post("/{session_id}/plan/{kind}/{entry_id}", response_model=PlanView)
+    def decide_plan(
+        session_id: str,
+        kind: Literal["milestones", "criteria"],
+        entry_id: str,
+        decision: PlanDecision,
+    ):
+        try:
+            return planner.decide(session_id, kind, entry_id, decision)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        except PlanConflict as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
 
     @router.post("/{session_id}/brief/refine", response_model=BriefView)
     def refine_brief(session_id: str):

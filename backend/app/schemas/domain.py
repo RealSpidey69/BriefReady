@@ -126,14 +126,19 @@ class ChecklistEntry(Approvable):
     checked: bool = False
 
 
-class Milestone(Approvable):
+class PlanEntry(Approvable):
     brief_id: Text
+    brief_revision: datetime | None = None
+    scope_item_id: str | None = None
+    wording: str = "default"
+
+
+class Milestone(PlanEntry):
     title: Text
     expected_output: str = ""
 
 
-class AcceptanceCriterion(Approvable):
-    brief_id: Text
+class AcceptanceCriterion(PlanEntry):
     milestone_id: str | None = None
     text: Text
 

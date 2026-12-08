@@ -166,6 +166,20 @@ To run the Chromium end-to-end test, start `LLM_PROVIDER=mock EVIDENCE_BACKEND=m
 
 Set `BRIEFREADY_CHROMIUM` to a local Chromium executable to use it instead of downloading Playwright's browser.
 
+## Plan execution (Phase 6)
+
+After approving a brief, select **Propose plan**. Each milestone includes an expected output and an acceptance check tied to the client’s exact wording. Confirmed deadlines and completion conditions are standalone checks. Use **Edit** to change an item’s wording style, then **Approve** or **Reject** each item.
+
+| Method and route under `/sessions/SESSION_ID` | Behavior |
+| --- | --- |
+| `POST /plan/propose` | Build or retrieve proposals for the current approved brief revision |
+| `POST /plan/milestones/ENTRY_ID` | Apply a milestone decision |
+| `POST /plan/criteria/ENTRY_ID` | Apply a criterion decision |
+
+Send `{"action":"approve","revision":"ENTRY_UPDATED_AT"}` for approval. Other actions are `reject` and `edit`. Edit also requires `"wording":"default"` or `"wording":"review"`; saving it returns the entry to proposed. Use the entry’s returned `updated_at`. An outdated decision or a brief that needs approval returns 409.
+
+The plan copies scope only when the approved field wording occurs verbatim in its client quotation. Restore the client’s wording if a paraphrased field is omitted. Dates come from those same passages. The final brief exports approved milestones and ends with the approved definition of done. A linked criterion requires both its own approval and its milestone’s approval. If the brief changes, propose a plan for the new approved revision.
+
 ## AI configuration
 
 Default `LLM_PROVIDER=mock` makes no external calls. To use a live provider, set server-side `.env` values and restart the backend:

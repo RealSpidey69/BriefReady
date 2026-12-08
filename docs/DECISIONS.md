@@ -77,3 +77,9 @@
 - Treat approval as an explicit human decision about the current revision. Validate outside the SQLite write transaction, then compare the evidence fingerprint and revision again. Commit the supported item approvals and brief approval together with audit events. A saved content edit or a change to clarification evidence invalidates brief approval.
 - Offer plain text and Markdown exports of the saved revision. The UI copies plain text and shows selectable text if clipboard access is unavailable. Approved exports visibly preserve any open decisions as “To be confirmed.”
 - The workspace stepper shows the seven stages and identifies stages requiring human approval. Research and planning remain informational stages in this phase.
+
+## Phase 6
+
+- Require an approved brief before planning. Use deterministic, extractive templates. A field participates only if its approved wording is present verbatim in its verified quotation. This preserves scope reductions and excludes paraphrased or inserted dates. Deadline and completion fields become standalone checks.
+- Allow edits through delivery or review wording templates. The underlying output and client quotation are fixed by the approved brief. Every edit returns the entry to proposed. Individual decisions are audited and compare the entry version under the SQLite write lock.
+- Bind plan rows to the exact approved brief revision via optional JSON fields on existing records. Keep old rows for audit history. Only the current revision can be edited or exported. A criterion attached to a milestone is exported only when both are approved, and the brief ends with the resulting definition of done.
