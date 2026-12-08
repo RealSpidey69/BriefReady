@@ -1279,3 +1279,73 @@ footer {
 .capture-option p {
   white-space: pre-wrap;
 }
+
+.workspace-progress {
+  grid-column: 1 / -1;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.workspace-progress button + button {
+  margin-inline-start: 12px;
+}
+
+.readiness-summary,
+.activity-timeline {
+  margin-block: 0 20px;
+  padding-block: 16px;
+  border-block: 1px solid var(--line);
+}
+
+.readiness-summary h3,
+.activity-timeline h3 {
+  margin: 0 0 10px;
+}
+
+.readiness-summary dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.readiness-summary dt,
+.activity-timeline time {
+  font-size: 0.79rem;
+  color: var(--muted);
+}
+
+.readiness-summary dd {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.activity-timeline ol {
+  padding-inline-start: 20px;
+}
+
+.activity-timeline li {
+  padding-block: 5px;
+}
+
+.activity-timeline time {
+  display: block;
+}
+
+.source-context {
+  margin-block: 8px;
+  border-inline-start: 3px solid #5a68a1;
+  background: #f2f4fa;
+  padding: 10px;
+  overflow-wrap: anywhere;
+}
+
+.source-context p {
+  white-space: pre-wrap;
+}
+
+.source-context mark {
+  background: #ffeb9c;
+  color: #241a04;
+}

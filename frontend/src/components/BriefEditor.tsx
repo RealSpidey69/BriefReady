@@ -1,8 +1,8 @@
 import { apiFetch } from '../api';
 import { useState } from 'react';
-import PlanEditor from './PlanEditor';
+import PlanEditor, { type Plan } from './PlanEditor';
 
-type Brief = {
+export type Brief = {
   revision: string;
   status: 'DRAFT - not approved' | 'APPROVED';
   fields: {
@@ -20,14 +20,18 @@ export default function BriefEditor({
   blocked,
   onBusy,
   onStatus,
+  initialBrief = null,
+  initialPlan = null,
 }: {
   sessionId: string;
   evidenceVersion: number;
   blocked: boolean;
   onBusy: (busy: boolean) => void;
   onStatus: (status: Brief['status']) => void;
+  initialBrief?: Brief | null;
+  initialPlan?: Plan | null;
 }) {
-  const [brief, setBrief] = useState<Brief | null>(null);
+  const [brief, setBrief] = useState<Brief | null>(initialBrief);
   const [version, setVersion] = useState(evidenceVersion);
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
@@ -102,6 +106,32 @@ export default function BriefEditor({
       }
     } catch {
       setError('The brief could not be copied. Try again.');
+    } finally {
+      onBusy(false);
+    }
+  }
+
+  async function downloadBrief() {
+    onBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const response = await apiFetch(
+        `/sessions/${sessionId}/brief/export?format=markdown`,
+        {
+          signal: AbortSignal.timeout(10000),
+        },
+      );
+      if (!response.ok) throw new Error();
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'briefready-handoff.md';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setNotice('Brief downloaded.');
+    } catch {
+      setError('The brief could not be downloaded. Try again.');
     } finally {
       onBusy(false);
     }
@@ -211,6 +241,14 @@ export default function BriefEditor({
               Copy brief
             </button>
             <button
+              type="button"
+              className="button ghost small"
+              disabled={blocked || dirty || stale}
+              onClick={() => void downloadBrief()}
+            >
+              Download brief
+            </button>
+            <button
               className="button small"
               disabled={
                 blocked ||
@@ -248,6 +286,9 @@ export default function BriefEditor({
       {brief?.status === 'APPROVED' && !stale && (
         <PlanEditor
           key={brief.revision}
+          initialPlan={
+            brief.revision === initialBrief?.revision ? initialPlan : null
+          }
           sessionId={sessionId}
           blocked={blocked || dirty}
           onBusy={(working) => {

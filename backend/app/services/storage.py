@@ -242,16 +242,19 @@ class Storage:
 
     def get_session(self, session_id: str) -> SessionDetail:
         with self.transaction() as connection:
-            session = self._get(connection, Session, session_id)
-            row = connection.execute(
-                "SELECT data FROM source_documents WHERE session_id = ? "
-                "AND json_extract(data, '$.source_type') = 'client_request'",
-                (session_id,),
-            ).fetchone()
-            return SessionDetail(
-                session=session,
-                original_request=SourceDocument.model_validate_json(row[0]),
-            )
+            return self._session_detail(connection, session_id)
+
+    def _session_detail(self, connection, session_id: str) -> SessionDetail:
+        session = self._get(connection, Session, session_id)
+        row = connection.execute(
+            "SELECT data FROM source_documents WHERE session_id = ? "
+            "AND json_extract(data, '$.source_type') = 'client_request'",
+            (session_id,),
+        ).fetchone()
+        return SessionDetail(
+            session=session,
+            original_request=SourceDocument.model_validate_json(row[0]),
+        )
 
     def create(self, record: R) -> R:
         if isinstance(record, Session) or (

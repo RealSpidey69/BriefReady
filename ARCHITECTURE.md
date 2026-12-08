@@ -1,6 +1,6 @@
 # BriefReady architecture
 
-BriefReady is a React workspace backed by one FastAPI process and SQLite. The browser holds the active session ID in memory. Locally, Vite proxies API requests. A split deployment serves the frontend on Vercel and sends API requests directly to Render over HTTPS with an exact CORS origin.
+BriefReady is a React workspace backed by one FastAPI process and SQLite. The browser keeps only the active session ID in tab storage for reload recovery. A read-only snapshot restores the saved workflow. Locally, Vite proxies API requests. A split deployment serves the frontend on Vercel and sends API requests directly to Render over HTTPS with an exact CORS origin.
 
 ```mermaid
 flowchart LR

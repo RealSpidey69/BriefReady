@@ -1,7 +1,7 @@
 import { apiFetch } from '../api';
 import { useState } from 'react';
 
-type Research = {
+export type Research = {
   domain: string | null;
   topics: { title: string; question: string }[];
   reference: { publisher: string; url: string; excerpt: string | null } | null;
@@ -12,12 +12,14 @@ export default function ResearchPanel({
   sessionId,
   blocked,
   onBusy,
+  initialResearch = null,
 }: {
   sessionId: string;
   blocked: boolean;
   onBusy: (busy: boolean) => void;
+  initialResearch?: Research | null;
 }) {
-  const [research, setResearch] = useState<Research | null>(null);
+  const [research, setResearch] = useState<Research | null>(initialResearch);
   const [error, setError] = useState('');
 
   async function run() {

@@ -75,7 +75,7 @@ curl --fail -X POST http://127.0.0.1:8004/sessions/SESSION_ID/analyse
 
 With the mock provider, `Build a modern website quickly.` produces exactly one Confirmed item (Website), two Unclear items (Visual style, Deadline), and three Missing items (Pages, Content owner, Definition of done). Every item remains `proposed`, never automatically approved. The result is `needs_review` because decisions remain open.
 
-In the browser, choose **Try the example** or paste your request in the workspace, then choose **Analyse request**. Filter the returned classifications and inspect quotations. The original is locked after capture. **Delete session** deletes its server records and lets you start again. Analysis failures can be retried without recapturing the request. Browser state is currently in memory; reloading leaves server records intact but does not restore the active session. The UI caps input at 20,000 characters and reports lower server limits if configured. The workspace includes brief editing and approval after analysis.
+In the browser, choose **Try the example** or paste your request in the workspace, then choose **Analyse request**. Filter the returned classifications and inspect quotations. The original is locked after capture. **Delete session** deletes its server records and lets you start again. Analysis failures can be retried without recapturing the request. Reloading the same tab restores the active session and saved decisions when browser tab storage is available. The UI caps input at 20,000 characters and reports lower server limits if configured. The workspace includes brief editing and approval after analysis.
 
 The response includes `provider`, `prompt_version`, `attempts`, `status`, `items`, and `review_reasons`. Each item includes `quote_valid` (Q), the exact quotation and character offsets when valid, and review reasons. Failed quotations are retained only as untrusted `proposed_quotation`; verified quotation, source link, and offsets stay empty. Failed-Q Confirmed proposals become Unclear. Missing decisions have no source evidence. Offsets count Unicode characters, not UTF-16 code units.
 
@@ -286,6 +286,14 @@ make dev
 Open http://localhost:3000 and select **Try the example**. Analyse `Build a modern website quickly.`, generate questions, and answer the pages question with `Home, About and Contact.` Build and approve the brief. Propose a plan, approve a milestone and its acceptance check, then copy the brief. Open decisions stay visible and approved checks appear under **Definition of done**. This demo uses the mock providers and needs no keys or optional features.
 
 To seed a synthetic session for API demonstrations, run `make seed-demo`. The command prints its session path and writes to `work/demo.sqlite3`. Start the app with `DATABASE_PATH=work/demo.sqlite3 make dev` to use that seed from the API. The browser’s example button starts a separate session.
+
+## Walk through the evidence and handoff
+
+The example opens a short walkthrough. After analysis, **Brief readiness** counts confirmed findings and open decisions separately. Use **View source context** on a quoted item to highlight the exact passage in the original request or verified client answer. **Decision history** shows recent saved decisions, including changes to approvals.
+
+Reload the same tab to continue with saved questions, research, brief, and plan. The browser stores only the session ID in tab storage. Unsaved edits, microphone recordings, and open UI panels are temporary.
+
+Choose **Download brief** to save a Markdown handoff with its draft or approved status, unresolved decisions, and any approved plan entries. For a short live demo, approve a plan entry, reload the tab, then open the history and download the brief.
 
 ## Deploy the demo
 

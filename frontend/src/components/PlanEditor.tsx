@@ -10,7 +10,7 @@ type Entry = {
 
 type Milestone = Entry & { title: string; expected_output: string };
 type Criterion = Entry & { text: string; milestone_id: string | null };
-type Plan = {
+export type Plan = {
   milestones: Milestone[];
   criteria: Criterion[];
   approved_definition_of_done: Criterion[];
@@ -108,12 +108,14 @@ export default function PlanEditor({
   sessionId,
   blocked,
   onBusy,
+  initialPlan = null,
 }: {
   sessionId: string;
   blocked: boolean;
   onBusy: (busy: boolean) => void;
+  initialPlan?: Plan | null;
 }) {
-  const [plan, setPlan] = useState<Plan | null>(null);
+  const [plan, setPlan] = useState<Plan | null>(initialPlan);
   const [error, setError] = useState('');
 
   async function update(path: string, body?: object): Promise<boolean> {

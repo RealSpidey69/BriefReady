@@ -1,8 +1,12 @@
 import { apiFetch } from '../api';
 import { useEffect, useRef, useState } from 'react';
 import Arrow from './Arrow';
-import BriefEditor from './BriefEditor';
-import ResearchPanel from './ResearchPanel';
+import BriefEditor, { type Brief } from './BriefEditor';
+import type { Plan } from './PlanEditor';
+import EvidenceInspector from './EvidenceInspector';
+import ActivityTimeline from './ActivityTimeline';
+import { savedSession, saveSession } from '../session';
+import ResearchPanel, { type Research } from './ResearchPanel';
 import VoiceCapture from './VoiceCapture';
 import Clarification, {
   type AnswerAction,
@@ -18,12 +22,28 @@ type Item = {
   start: number | null;
   end: number | null;
   needs_review: boolean;
+  source_document_id?: string | null;
 };
 type Analysis = {
   provider: string;
   items: Item[];
   status: string;
   review_reasons: string[];
+};
+type Snapshot = {
+  capture: {
+    session: {
+      id: string;
+      transcript?: { text: string };
+      translation?: { text: string };
+    };
+    original_request: { text: string };
+  };
+  analysis: Analysis | null;
+  questions: Question[] | null;
+  brief: Brief | null;
+  plan: Plan | null;
+  research: Research | null;
 };
 type ClarificationState = {
   questions: Question[];
@@ -89,6 +109,13 @@ export default function Workspace({
   const [validation, setValidation] = useState<EvidenceCheck[] | null>(null);
   const [validating, setValidating] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [restoreId, setRestoreId] = useState(savedSession);
+  const [restoring, setRestoring] = useState(!!restoreId);
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
+  const [initialBrief, setInitialBrief] = useState<Brief | null>(null);
+  const [initialPlan, setInitialPlan] = useState<Plan | null>(null);
+  const [initialResearch, setInitialResearch] = useState<Research | null>(null);
+  const [demo, setDemo] = useState(false);
   const [error, setError] = useState('');
   const [clarifying, setClarifying] = useState(false);
   const [questions, setQuestions] = useState<Question[] | null>(null);
@@ -103,14 +130,60 @@ export default function Workspace({
   useEffect(() => {
     if (exampleVersion !== usedExample.current) {
       usedExample.current = exampleVersion;
-      if (!sessionId && !busy) {
+      if (!sessionId && !busy && !restoreId && !restoring) {
         setText(example);
+        setDemo(true);
         setTranscript('');
         setTranslation('');
         setTranslationVerified(false);
       }
     }
-  }, [exampleVersion, sessionId, busy]);
+  }, [exampleVersion, sessionId, busy, restoreId, restoring]);
+
+  useEffect(() => {
+    if (!restoreId) return;
+    const controller = new AbortController();
+    async function restore() {
+      try {
+        const response = await apiFetch(`/sessions/${restoreId}/workspace`, {
+          signal: AbortSignal.any([
+            controller.signal,
+            AbortSignal.timeout(10000),
+          ]),
+        });
+        if (controller.signal.aborted) return;
+        if (response.status === 404) {
+          saveSession(null);
+          setRestoreId(null);
+          return;
+        }
+        if (!response.ok) throw new Error();
+        const snapshot: Snapshot = await response.json();
+        if (controller.signal.aborted) return;
+        setText(snapshot.capture.original_request.text);
+        setTranscript(snapshot.capture.session.transcript?.text ?? '');
+        setTranslation(snapshot.capture.session.translation?.text ?? '');
+        setTranslationVerified(!!snapshot.capture.session.translation);
+        setSessionId(snapshot.capture.session.id);
+        setResult(snapshot.analysis);
+        setQuestions(snapshot.questions);
+        setInitialBrief(snapshot.brief);
+        setInitialPlan(snapshot.plan);
+        setInitialResearch(snapshot.research);
+        setBriefStatus(snapshot.brief?.status ?? '');
+        setResearchEnabled(
+          response.headers.get('X-BriefReady-Research') === 'enabled',
+        );
+        setRestoreId(null);
+      } catch {
+        // Keep the saved capability available for a manual retry.
+      } finally {
+        if (!controller.signal.aborted) setRestoring(false);
+      }
+    }
+    void restore();
+    return () => controller.abort();
+  }, [restoreId, restoreAttempt]);
 
   async function analyse() {
     setBusy(true);
@@ -145,6 +218,7 @@ export default function Workspace({
         );
         id = created.session.id;
         setSessionId(id);
+        saveSession(id);
       }
       const analysis = await request<Analysis>(`/sessions/${id}/analyse`, {
         method: 'POST',
@@ -182,7 +256,12 @@ export default function Workspace({
         });
         if (!response.ok && response.status !== 404) throw new Error();
       }
+      saveSession(null);
       setSessionId(null);
+      setInitialBrief(null);
+      setInitialPlan(null);
+      setInitialResearch(null);
+      setDemo(false);
       setResult(null);
       setValidation(null);
       setQuestions(null);
@@ -281,12 +360,46 @@ export default function Workspace({
     }
   }
 
+  const confirmed =
+    result?.items.filter((item) => item.classification === 'Confirmed')
+      .length ?? 0;
+  const openDecisions = (result?.items.length ?? 0) - confirmed;
   const visible =
     result?.items.filter(
       (item) => filter === 'All' || item.classification === filter,
     ) ?? [];
   return (
     <div className="workbench">
+      {restoring && (
+        <p className="workspace-progress" role="status">
+          Restoring your workspace…
+        </p>
+      )}
+      {restoreId && !restoring && (
+        <div className="workspace-progress">
+          <p role="alert">Your previous session could not be restored.</p>
+          <button
+            className="button small"
+            onClick={() => {
+              setError('');
+              setRestoring(true);
+              setRestoreAttempt((attempt) => attempt + 1);
+            }}
+          >
+            Retry restore
+          </button>
+          <button
+            className="text-button"
+            onClick={() => {
+              saveSession(null);
+              setRestoreId(null);
+              setError('');
+            }}
+          >
+            Start a new workspace
+          </button>
+        </div>
+      )}
       <nav className="workflow-stepper" aria-label="Brief workflow">
         <ol>
           {[
@@ -335,7 +448,7 @@ export default function Workspace({
             dir="auto"
             value={text}
             readOnly={!!sessionId}
-            disabled={busy}
+            disabled={busy || !!restoreId || restoring}
             onChange={(event) => {
               setText(event.target.value);
               if (translation) setTranslationVerified(false);
@@ -347,9 +460,10 @@ export default function Workspace({
           />
           <div className="input-meta">
             <button
-              disabled={busy || !!sessionId}
+              disabled={busy || !!sessionId || !!restoreId || restoring}
               onClick={() => {
                 setText(example);
+                setDemo(true);
                 setTranscript('');
                 setTranslation('');
                 setTranslationVerified(false);
@@ -361,7 +475,7 @@ export default function Workspace({
               {text.length.toLocaleString()} / 20,000
             </span>
           </div>
-          {voiceEnabled && !sessionId && (
+          {voiceEnabled && !sessionId && !restoreId && !restoring && (
             <VoiceCapture
               disabled={busy}
               onUse={(original) => {
@@ -423,6 +537,8 @@ export default function Workspace({
               className="button"
               disabled={
                 busy ||
+                !!restoreId ||
+                restoring ||
                 !text.trim() ||
                 (translation.trim().length > 0 && !translationVerified) ||
                 !!result?.items.length
@@ -452,6 +568,25 @@ export default function Workspace({
               </button>
             )}
           </div>
+          {demo && (
+            <details className="capture-option" open>
+              <summary>Demo walkthrough</summary>
+              <ol>
+                <li>
+                  Analyse the example to see which decisions need a client
+                  answer.
+                </li>
+                <li>
+                  Generate questions. Answer the pages question with “Home,
+                  About and Contact.”
+                </li>
+                <li>
+                  Build and approve the brief. Propose a plan, approve an entry,
+                  then download the brief.
+                </li>
+              </ol>
+            </details>
+          )}
           {sessionId && (
             <p className="fine">
               The original is locked. Delete this session to begin a new
@@ -578,6 +713,20 @@ export default function Workspace({
                             No source evidence. To be confirmed.
                           </p>
                         )}
+                        {sessionId &&
+                          item.source_document_id &&
+                          item.quotation &&
+                          item.start !== null &&
+                          item.end !== null && (
+                            <EvidenceInspector
+                              key={`${item.source_document_id}:${item.start}:${item.end}`}
+                              sessionId={sessionId}
+                              sourceId={item.source_document_id}
+                              start={item.start}
+                              end={item.end}
+                              quotation={item.quotation}
+                            />
+                          )}
                         {item.needs_review && (
                           <small>Human review needed</small>
                         )}
@@ -622,6 +771,32 @@ export default function Workspace({
       </div>
       {sessionId && !!result?.items.length && (
         <div className="workbench-decisions">
+          <section
+            className="readiness-summary"
+            aria-labelledby="readiness-title"
+          >
+            <h3 id="readiness-title">Brief readiness</h3>
+            <dl>
+              <div>
+                <dt>Confirmed findings</dt>
+                <dd>{confirmed}</dd>
+              </div>
+              <div>
+                <dt>Open decisions</dt>
+                <dd>{openDecisions}</dd>
+              </div>
+              <div>
+                <dt>Brief</dt>
+                <dd>
+                  {briefStatus === 'APPROVED'
+                    ? 'Approved'
+                    : briefStatus
+                      ? 'Draft'
+                      : 'Not built'}
+                </dd>
+              </div>
+            </dl>
+          </section>
           {researchEnabled && (
             <ResearchPanel
               sessionId={sessionId}
@@ -629,6 +804,7 @@ export default function Workspace({
                 busy || validating || clarifying || editingBrief || researching
               }
               onBusy={setResearching}
+              initialResearch={initialResearch}
             />
           )}
           <Clarification
@@ -650,7 +826,10 @@ export default function Workspace({
             }
             onBusy={setEditingBrief}
             onStatus={setBriefStatus}
+            initialBrief={initialBrief}
+            initialPlan={initialPlan}
           />
+          <ActivityTimeline sessionId={sessionId} />
         </div>
       )}
     </div>

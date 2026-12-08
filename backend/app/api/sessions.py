@@ -12,9 +12,19 @@ from app.schemas.clarification import (
     DraftPreview,
     QuestionResponse,
 )
-from app.schemas.domain import Session, SessionCreate, SessionDetail
+from app.schemas.domain import (
+    ApprovalStatus,
+    AuditEvent,
+    Question,
+    Session,
+    SessionCreate,
+    SessionDetail,
+    SourceDocument,
+    SourceType,
+)
 from app.schemas.plan import PlanDecision, PlanView
 from app.schemas.research import ResearchResult
+from app.schemas.workspace import ActivityEntry, WorkspaceSnapshot
 from app.services.analysis import AnalysisInputError, Analyzer
 from app.services.brief import BriefConflict, BriefService
 from app.services.clarification import ClarificationConflict, Clarifier
@@ -46,6 +56,100 @@ def session_router(
                 return researcher.run(session_id)
             except NotFoundError as error:
                 raise HTTPException(status_code=404, detail=str(error)) from error
+
+    @router.get("/{session_id}/workspace", response_model=WorkspaceSnapshot)
+    def restore_workspace(session_id: str, response: Response):
+        try:
+            with storage.transaction() as connection:
+                capture = storage._session_detail(connection, session_id)
+                analysis = storage._analysis(connection, session_id)
+                current = clarifier._state(connection, session_id)
+                brief = briefs._current(connection, session_id)
+                plan = (
+                    planner.view(connection, brief)
+                    if brief and brief.approval_status == ApprovalStatus.APPROVED
+                    else None
+                )
+                if researcher is not None:
+                    response.headers["X-BriefReady-Research"] = "enabled"
+                return WorkspaceSnapshot(
+                    capture=capture,
+                    analysis=(
+                        analysis.model_copy(update={"items": current.items})
+                        if analysis
+                        else None
+                    ),
+                    questions=(
+                        current.questions
+                        if storage._list(connection, Question, session_id)
+                        else None
+                    ),
+                    brief=briefs._view(connection, brief) if brief else None,
+                    plan=plan if plan and (plan.milestones or plan.criteria) else None,
+                    research=(
+                        researcher._latest(connection, session_id)
+                        if researcher
+                        else None
+                    ),
+                )
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+
+    @router.get("/{session_id}/sources/{source_id}", response_model=SourceDocument)
+    def view_source(session_id: str, source_id: str):
+        try:
+            _, sources, _, _ = storage.evidence_snapshot(session_id)
+            for source in sources:
+                if (
+                    source.document.id == source_id
+                    and source.verified
+                    and source.document.source_type
+                    in (SourceType.CLIENT_REQUEST, SourceType.CLIENT_RESPONSE)
+                ):
+                    return source.document
+        except NotFoundError:
+            pass
+        raise HTTPException(status_code=404, detail="Client evidence source not found")
+
+    @router.get("/{session_id}/activity", response_model=list[ActivityEntry])
+    def activity(session_id: str):
+        try:
+            events = storage.list(AuditEvent, session_id)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        descriptions = {
+            ("Session", "created"): "Original request captured",
+            ("Session", "analysis_completed"): "Analysis completed",
+            ("Question", "question_accept"): "Client answer reviewed",
+            ("Question", "question_edit"): "Corrected answer reviewed",
+            ("Question", "question_reject"): "Clarification rejected",
+            ("Question", "question_defer"): "Clarification deferred",
+            ("Brief", "created"): "Draft brief built",
+            ("Brief", "refined"): "Brief refreshed",
+            ("Brief", "edited"): "Brief wording edited",
+            ("Brief", "approved"): "Brief approved",
+            ("Brief", "approval_invalidated"): "Brief approval invalidated",
+            ("Milestone", "approved"): "Milestone approved",
+            ("Milestone", "edited"): "Milestone revised",
+            ("Milestone", "rejected"): "Milestone rejected",
+            ("AcceptanceCriterion", "approved"): "Acceptance check approved",
+            ("AcceptanceCriterion", "edited"): "Acceptance check revised",
+            ("AcceptanceCriterion", "rejected"): "Acceptance check rejected",
+        }
+        entries = []
+        for event in reversed(events):
+            description = descriptions.get((event.entity_type, event.action))
+            if description:
+                entries.append(
+                    ActivityEntry(
+                        id=event.id,
+                        timestamp=event.created_at,
+                        description=description,
+                    )
+                )
+                if len(entries) == 30:
+                    break
+        return entries
 
     @router.post("/{session_id}/plan/propose", response_model=PlanView)
     def propose_plan(session_id: str):
