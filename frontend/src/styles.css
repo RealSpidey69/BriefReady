@@ -1049,3 +1049,125 @@ footer {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.workflow-stepper {
+  grid-column: 1 / -1;
+  border-bottom: 1px solid var(--line);
+  padding: 16px 24px;
+}
+
+.workflow-stepper ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin: 0;
+  padding-inline-start: 20px;
+}
+
+.workflow-stepper li[aria-current='step'] {
+  font-weight: 750;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.workflow-stepper small {
+  display: block;
+  font-size: 0.69rem;
+}
+
+.workbench-source,
+.workbench-decisions {
+  min-width: 0;
+}
+
+.workbench-source {
+  border-inline-end: 1px solid var(--line);
+}
+
+.workbench .capture-panel {
+  border-inline-end: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.workbench-decisions {
+  padding: 24px;
+}
+
+.workbench .badge.confirmed {
+  color: #14532d;
+  background: #dcfce7;
+}
+
+.workbench .badge.unclear {
+  color: #78350f;
+  background: #fef3c7;
+}
+
+.workbench .badge.missing {
+  color: #881337;
+  background: #ffe4e6;
+}
+
+.brief-editor {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  border-top: 1px solid var(--line);
+  padding-block-start: 20px;
+}
+
+.brief-editor :is(h3, h4, p) {
+  margin: 0;
+}
+
+.brief-status {
+  font-weight: 700;
+}
+
+.brief-fields,
+.brief-editor textarea {
+  width: 100%;
+}
+
+.brief-field {
+  padding: 8px 0;
+}
+
+.brief-field label {
+  display: block;
+  font-weight: 650;
+}
+
+.brief-editor textarea {
+  resize: vertical;
+}
+
+.brief-checklist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.brief-checklist li {
+  padding-block: 4px;
+}
+
+.pending-field {
+  display: inline-block;
+  margin-inline-start: 6px;
+  font-size: 0.8rem;
+  color: #78350f;
+  background: #fef3c7;
+  padding: 2px 6px;
+}
+
+@media (max-width: 760px) {
+  .workbench-source {
+    border-inline-end: 0;
+  }
+}
+
+.workbench-source:last-child {
+  grid-column: 1 / -1;
+  border-inline-end: 0;
+}

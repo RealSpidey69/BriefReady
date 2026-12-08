@@ -231,6 +231,19 @@ class Clarifier:
         self.storage._invalidate_briefs(connection, item.session_id)
         return answer
 
+    def export(self, session_id: str, *, markdown: bool) -> str:
+        with self.storage.transaction() as connection:
+            self.storage._get(connection, Session, session_id)
+            questions = self._state(connection, session_id).questions
+        heading = "Questions for the client"
+        lines = [f"# {heading}" if markdown else heading, ""]
+        for index, question in enumerate(questions, start=1):
+            status = " (deferred)" if question.status == "deferred" else ""
+            lines.append(f"{index}. {question.text}{status}")
+        if not questions:
+            lines.append("No open or deferred questions.")
+        return "\n".join(lines) + "\n"
+
     def draft(self, session_id: str) -> DraftPreview:
         return DraftPreview(
             fields=[

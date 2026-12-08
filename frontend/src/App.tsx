@@ -18,7 +18,7 @@ const faqs = [
   ],
   [
     'Can I generate an approved brief yet?',
-    'You can preview a draft while questions are still open. Brief approval is planned for a later phase.',
+    'Yes. Build a draft while questions are open, review its evidence, and approve the confirmed fields when they are ready.',
   ],
 ];
 

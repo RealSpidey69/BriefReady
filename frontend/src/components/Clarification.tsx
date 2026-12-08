@@ -78,6 +78,7 @@ function QuestionCard({
 }
 
 export default function Clarification({
+  sessionId,
   questions,
   draft,
   busy,
@@ -85,6 +86,7 @@ export default function Clarification({
   preview,
   respond,
 }: {
+  sessionId: string;
   questions: Question[] | null;
   draft: Draft | null;
   busy: boolean;
@@ -92,13 +94,34 @@ export default function Clarification({
   preview: () => Promise<void>;
   respond: (id: string, action: AnswerAction, text: string) => Promise<boolean>;
 }) {
+  const [copyStatus, setCopyStatus] = useState('');
+  const [copyText, setCopyText] = useState('');
+
+  async function copyQuestions() {
+    setCopyStatus('');
+    setCopyText('');
+    try {
+      const response = await fetch(`/sessions/${sessionId}/questions/export`);
+      if (!response.ok) throw new Error();
+      const text = await response.text();
+      try {
+        await navigator.clipboard.writeText(text);
+        setCopyStatus('Questions copied.');
+      } catch {
+        setCopyText(text);
+      }
+    } catch {
+      setCopyStatus('Questions could not be copied. Try again.');
+    }
+  }
+
   return (
     <section
       className="clarification-panel"
       aria-labelledby="clarification-title"
       aria-busy={busy}
     >
-      <h3 id="clarification-title">Ask the client</h3>
+      <h3 id="clarification-title">Ask the client first</h3>
       <div className="clarification-actions">
         <button
           className="button ghost small"
@@ -114,7 +137,25 @@ export default function Clarification({
         >
           Preview draft
         </button>
+        {!!questions?.length && (
+          <button
+            className="button ghost small"
+            disabled={busy}
+            onClick={() => void copyQuestions()}
+          >
+            Copy questions
+          </button>
+        )}
       </div>
+      {copyStatus && <p role="status">{copyStatus}</p>}
+      {copyText && (
+        <textarea
+          aria-label="Questions to copy"
+          readOnly
+          value={copyText}
+          rows={6}
+        />
+      )}
       {!!questions?.length && (
         <>
           <p className="result-note">

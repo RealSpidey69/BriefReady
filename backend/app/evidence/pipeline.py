@@ -17,7 +17,12 @@ class EvidencePipeline:
         self.threshold = threshold
 
     def validate(
-        self, item: Item, sources: list[EvidenceSource], *, human_approved: bool
+        self,
+        item: Item,
+        sources: list[EvidenceSource],
+        *,
+        human_approved: bool,
+        claim: str | None = None,
     ) -> ValidationResult:
         reasons = []
         candidates = []
@@ -48,7 +53,7 @@ class EvidencePipeline:
         if q and not reasons:
             # A verified response asserts the submitted answer. Its item label
             # names the decision category and may not occur in the answer.
-            claim = (
+            claim = claim or (
                 item.clarification_claim or item.label
                 if source.source_type == SourceType.CLIENT_RESPONSE
                 else item.label

@@ -106,7 +106,16 @@ class Answer(SessionRecord):
     action: str = Field(pattern="^(accept|edit|reject|defer)$")
 
 
+class BriefField(BaseModel):
+    item_id: Text
+    label: Text
+    value: str | None = None
+    quotation: str | None = None
+    source_document_id: str | None = None
+
+
 class Brief(Approvable):
+    fields: list[BriefField] | None = None
     content: str = ""
 
 

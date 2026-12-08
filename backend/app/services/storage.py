@@ -53,49 +53,51 @@ class Storage:
 
     def evidence_snapshot(self, session_id: str):
         with self.transaction() as connection:
-            self._get(connection, Session, session_id)
-            records = {}
-            digest = hashlib.sha256()
-            for model in (Item, SourceDocument, AuditEvent):
-                rows = connection.execute(
-                    f"SELECT data FROM {TABLES[model]} "
-                    "WHERE session_id = ? ORDER BY id",
-                    (session_id,),
-                ).fetchall()
-                records[model] = [model.model_validate_json(row[0]) for row in rows]
-                for row in rows:
-                    digest.update(row[0].encode())
-            events = records[AuditEvent]
-            verified = {
-                event.entity_id
-                for event in events
-                if event.entity_type == "SourceDocument"
-                and event.action == "source_verified"
+            return self._evidence_snapshot(connection, session_id)
+
+    def _evidence_snapshot(self, connection, session_id: str):
+        self._get(connection, Session, session_id)
+        records = {}
+        digest = hashlib.sha256()
+        for model in (Item, SourceDocument, AuditEvent):
+            rows = connection.execute(
+                f"SELECT data FROM {TABLES[model]} WHERE session_id = ? ORDER BY id",
+                (session_id,),
+            ).fetchall()
+            records[model] = [model.model_validate_json(row[0]) for row in rows]
+            for row in rows:
+                digest.update(row[0].encode())
+        events = records[AuditEvent]
+        verified = {
+            event.entity_id
+            for event in events
+            if event.entity_type == "SourceDocument"
+            and event.action == "source_verified"
+            and event.actor != "system"
+        }
+        sources = [
+            EvidenceSource(
+                document=source,
+                verified=(
+                    source.source_type == SourceType.CLIENT_REQUEST
+                    or source.id in verified
+                ),
+            )
+            for source in records[SourceDocument]
+        ]
+        approvals = {
+            item.id
+            for item in records[Item]
+            if any(
+                event.entity_type == "Item"
+                and event.entity_id == item.id
+                and event.action == "approved"
                 and event.actor != "system"
-            }
-            sources = [
-                EvidenceSource(
-                    document=source,
-                    verified=(
-                        source.source_type == SourceType.CLIENT_REQUEST
-                        or source.id in verified
-                    ),
-                )
-                for source in records[SourceDocument]
-            ]
-            approvals = {
-                item.id
-                for item in records[Item]
-                if any(
-                    event.entity_type == "Item"
-                    and event.entity_id == item.id
-                    and event.action == "approved"
-                    and event.actor != "system"
-                    and event.created_at >= item.updated_at
-                    for event in events
-                )
-            }
-            return records[Item], sources, approvals, digest.hexdigest()
+                and event.created_at >= item.updated_at
+                for event in events
+            )
+        }
+        return records[Item], sources, approvals, digest.hexdigest()
 
     @contextmanager
     def transaction(self):

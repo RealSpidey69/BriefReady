@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import Arrow from './Arrow';
+import BriefEditor from './BriefEditor';
 import Clarification, {
   type AnswerAction,
   type Draft,
@@ -74,6 +75,9 @@ export default function Workspace({
   const [questions, setQuestions] = useState<Question[] | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [filter, setFilter] = useState('All');
+  const [editingBrief, setEditingBrief] = useState(false);
+  const [briefStatus, setBriefStatus] = useState('');
+  const [evidenceVersion, setEvidenceVersion] = useState(0);
   const usedExample = useRef(0);
   useEffect(() => {
     if (exampleVersion !== usedExample.current) {
@@ -140,6 +144,8 @@ export default function Workspace({
       setValidation(null);
       setQuestions(null);
       setDraft(null);
+      setBriefStatus('');
+      setEvidenceVersion(0);
       setText('');
       setFilter('All');
     } catch {
@@ -214,6 +220,8 @@ export default function Workspace({
       setQuestions(state.questions);
       setResult((current) => current && { ...current, items: state.items });
       setValidation([state.evidence]);
+      setEvidenceVersion((version) => version + 1);
+      setBriefStatus((status) => status && 'DRAFT - not approved');
       setDraft(null);
       return true;
     } catch {
@@ -232,227 +240,282 @@ export default function Workspace({
     ) ?? [];
   return (
     <div className="workbench">
-      <div className="capture-panel">
-        <div className="panel-label mono">
-          <span>01 / ORIGINAL REQUEST</span>
-          <span>{sessionId ? 'PRESERVED' : 'YOUR WORDS'}</span>
-        </div>
-        <label htmlFor="request">What did the client ask for?</label>
-        <p className="capture-help">
-          Paste the request exactly as you received it.
-        </p>
-        <textarea
-          id="request"
-          value={text}
-          readOnly={!!sessionId}
-          disabled={busy}
-          onChange={(event) => setText(event.target.value)}
-          placeholder="“Build a modern website quickly.”"
-          maxLength={20000}
-          rows={8}
-          aria-describedby="processing-note"
-        />
-        <div className="input-meta">
-          <button
-            disabled={busy || !!sessionId}
-            onClick={() => setText(example)}
-          >
-            Use the example <Arrow />
-          </button>
-          <span className="mono">{text.length.toLocaleString()} / 20,000</span>
-        </div>
-        <p className="processing-note" id="processing-note">
-          Default processing is local. If a live AI provider is configured, your
-          text is sent to it. The result identifies the provider used.
-        </p>
-        <div className="capture-actions">
-          <button
-            className="button"
-            disabled={busy || !text.trim() || !!result?.items.length}
-            onClick={() => void analyse()}
-          >
-            {busy
-              ? 'Working…'
-              : sessionId && !result?.items.length
-                ? 'Retry analysis'
-                : 'Analyse request'}
-            <Arrow />
-          </button>
-          {sessionId && (
+      <nav className="workflow-stepper" aria-label="Brief workflow">
+        <ol>
+          {[
+            'Capture',
+            'Analyse',
+            'Research',
+            'Clarify',
+            'Refine',
+            'Plan',
+            'Review & copy',
+          ].map((stage, index) => {
+            const current = !sessionId
+              ? 0
+              : !result?.items.length
+                ? 1
+                : briefStatus === 'APPROVED'
+                  ? 6
+                  : briefStatus
+                    ? 4
+                    : 3;
+            return (
+              <li
+                key={stage}
+                aria-current={current === index ? 'step' : undefined}
+              >
+                <span>{stage}</span>
+                {[4, 5].includes(index) && <small>Human approval</small>}
+                {index === 2 && <small>Optional</small>}
+              </li>
+            );
+          })}
+        </ol>
+      </nav>
+      <div className="workbench-source">
+        <div className="capture-panel">
+          <div className="panel-label mono">
+            <span>01 / ORIGINAL REQUEST</span>
+            <span>{sessionId ? 'PRESERVED' : 'YOUR WORDS'}</span>
+          </div>
+          <label htmlFor="request">What did the client ask for?</label>
+          <p className="capture-help">
+            Paste the request exactly as you received it.
+          </p>
+          <textarea
+            id="request"
+            value={text}
+            readOnly={!!sessionId}
+            disabled={busy}
+            onChange={(event) => setText(event.target.value)}
+            placeholder="“Build a modern website quickly.”"
+            maxLength={20000}
+            rows={8}
+            aria-describedby="processing-note"
+          />
+          <div className="input-meta">
             <button
-              className="text-button"
-              disabled={busy || validating || clarifying}
-              onClick={() => void reset()}
+              disabled={busy || !!sessionId}
+              onClick={() => setText(example)}
             >
-              Delete session
+              Use the example <Arrow />
             </button>
+            <span className="mono">
+              {text.length.toLocaleString()} / 20,000
+            </span>
+          </div>
+          <p className="processing-note" id="processing-note">
+            Default processing is local. If a live AI provider is configured,
+            your text is sent to it. The result identifies the provider used.
+          </p>
+          <div className="capture-actions">
+            <button
+              className="button"
+              disabled={busy || !text.trim() || !!result?.items.length}
+              onClick={() => void analyse()}
+            >
+              {busy
+                ? 'Working…'
+                : sessionId && !result?.items.length
+                  ? 'Retry analysis'
+                  : 'Analyse request'}
+              <Arrow />
+            </button>
+            {sessionId && (
+              <button
+                className="text-button"
+                disabled={busy || validating || clarifying || editingBrief}
+                onClick={() => void reset()}
+              >
+                Delete session
+              </button>
+            )}
+          </div>
+          {sessionId && (
+            <p className="fine">
+              The original is locked. Delete this session to begin a new
+              request.
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
           )}
         </div>
-        {sessionId && (
-          <p className="fine">
-            The original is locked. Delete this session to begin a new request.
-          </p>
-        )}
-        {error && (
-          <p role="alert" className="error">
-            {error}
-          </p>
-        )}
-      </div>
-      <div className="analysis-panel" aria-busy={busy} aria-live="polite">
-        <div className="panel-label mono">
-          <span>02 / WHAT WE KNOW</span>
-          <span>{result ? 'PROPOSED' : 'AWAITING REQUEST'}</span>
-        </div>
-        {busy && (
-          <div className="working" role="status">
-            Checking the request and its evidence…
+        <div className="analysis-panel" aria-busy={busy} aria-live="polite">
+          <div className="panel-label mono">
+            <span>02 / WHAT WE KNOW</span>
+            <span>{result ? 'PROPOSED' : 'AWAITING REQUEST'}</span>
           </div>
-        )}
-        {!result && !busy && (
-          <div className="empty-state">
-            <div className="empty-symbol" aria-hidden="true">
-              <span>“</span>
-              <div />
-              <div />
-              <div />
+          {busy && (
+            <div className="working" role="status">
+              Checking the request and its evidence…
             </div>
-            <h3>
-              Start with the words.
-              <br />
-              Find what’s between them.
-            </h3>
-            <p>
-              Your analysis will separate stated facts, vague wording, and
-              missing decisions.
-            </p>
-            <span className="mono">NO ASSUMPTIONS ADDED.</span>
-          </div>
-        )}
-        {result && (
-          <>
-            <div className="result-top">
-              <h3>
-                {questions ? 'Current analysis' : 'Your initial analysis'}
-              </h3>
-              <span className="tag">
-                {result.provider === 'mock'
-                  ? 'LOCAL MOCK'
-                  : result.provider.toUpperCase()}
-              </span>
-            </div>
-            <p className="result-note">
-              Proposals only. Exact quotations show text presence, not semantic
-              validation or approval.
-            </p>
-            {!result.items.length ? (
-              <div className="error" role="alert">
-                The analysis needs human review and returned no items. You can
-                retry.
+          )}
+          {!result && !busy && (
+            <div className="empty-state">
+              <div className="empty-symbol" aria-hidden="true">
+                <span>“</span>
+                <div />
+                <div />
+                <div />
               </div>
-            ) : (
-              <>
-                <div className="filters" aria-label="Filter analysis">
-                  {['All', 'Confirmed', 'Unclear', 'Missing'].map((name) => (
-                    <button
-                      aria-pressed={filter === name}
-                      key={name}
-                      onClick={() => setFilter(name)}
-                    >
-                      {name}
-                      <span>
-                        {name === 'All'
-                          ? result.items.length
-                          : result.items.filter(
-                              (item) => item.classification === name,
-                            ).length}
-                      </span>
-                    </button>
-                  ))}
+              <h3>
+                Start with the words.
+                <br />
+                Find what’s between them.
+              </h3>
+              <p>
+                Your analysis will separate stated facts, vague wording, and
+                missing decisions.
+              </p>
+              <span className="mono">NO ASSUMPTIONS ADDED.</span>
+            </div>
+          )}
+          {result && (
+            <>
+              <div className="result-top">
+                <h3>
+                  {questions ? 'Current analysis' : 'Your initial analysis'}
+                </h3>
+                <span className="tag">
+                  {result.provider === 'mock'
+                    ? 'LOCAL MOCK'
+                    : result.provider.toUpperCase()}
+                </span>
+              </div>
+              <p className="result-note">
+                See the source quotation and evidence checks for each finding.
+              </p>
+              {!result.items.length ? (
+                <div className="error" role="alert">
+                  The analysis needs human review and returned no items. You can
+                  retry.
                 </div>
-                <div className="validation-panel">
-                  <button
-                    className="button ghost small"
-                    disabled={busy || validating || clarifying}
-                    onClick={() => void validateEvidence()}
-                  >
-                    {validating ? 'Validating evidence…' : 'Validate evidence'}
-                  </button>
-                  <p className="result-note">
-                    V = Q × H × P(E). Illustrative diagnostic, not a validated
-                    probability. Validation does not approve items.
-                  </p>
-                </div>
-                <Clarification
-                  questions={questions}
-                  draft={draft}
-                  busy={busy || validating || clarifying}
-                  generate={() => clarify('generate')}
-                  preview={() => clarify('draft')}
-                  respond={respond}
-                />
-                <div className="results">
-                  {visible.map((item) => (
-                    <article className="result-item" key={item.id}>
-                      <div>
-                        <h4>{item.label}</h4>
-                        <span
-                          className={`badge ${item.classification.toLowerCase()}`}
-                        >
-                          {item.classification}
+              ) : (
+                <>
+                  <div className="filters" aria-label="Filter analysis">
+                    {['All', 'Confirmed', 'Unclear', 'Missing'].map((name) => (
+                      <button
+                        aria-pressed={filter === name}
+                        key={name}
+                        onClick={() => setFilter(name)}
+                      >
+                        {name}
+                        <span>
+                          {name === 'All'
+                            ? result.items.length
+                            : result.items.filter(
+                                (item) => item.classification === name,
+                              ).length}
                         </span>
-                      </div>
-                      {item.quotation ? (
-                        <blockquote>
-                          “{item.quotation}”
-                          <cite className="mono">
-                            SOURCE CHARACTERS {item.start}–{item.end}
-                          </cite>
-                        </blockquote>
-                      ) : (
-                        <p className="no-evidence">
-                          No source evidence. To be confirmed.
-                        </p>
-                      )}
-                      {item.needs_review && <small>Human review needed</small>}
-                      {validation
-                        ?.filter((check) => check.item_id === item.id)
-                        .map((check) => (
-                          <div
-                            className="evidence-diagnostic"
-                            key={check.item_id}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="validation-panel">
+                    <button
+                      className="button ghost small"
+                      disabled={
+                        busy || validating || clarifying || editingBrief
+                      }
+                      onClick={() => void validateEvidence()}
+                    >
+                      {validating
+                        ? 'Validating evidence…'
+                        : 'Validate evidence'}
+                    </button>
+                    <p className="result-note">
+                      V = Q × H × P(E). Illustrative diagnostic, not a validated
+                      probability. Validation does not approve items.
+                    </p>
+                  </div>
+                  <div className="results">
+                    {visible.map((item) => (
+                      <article className="result-item" key={item.id}>
+                        <div>
+                          <h4>{item.label}</h4>
+                          <span
+                            className={`badge ${item.classification.toLowerCase()}`}
                           >
-                            <p>
-                              <strong>
-                                {check.status === 'pass'
-                                  ? 'Validation passed'
-                                  : 'Needs review'}
-                              </strong>{' '}
-                              · Diagnostic {check.score.toFixed(2)} / threshold{' '}
-                              {check.threshold.toFixed(2)}
-                            </p>
-                            <p>
-                              Q {check.q} · H {check.h} · P(E){' '}
-                              {check.p_entailment.toFixed(2)} ·{' '}
-                              {check.entailment_backend}
-                            </p>
-                            <ul>
-                              {check.reasons.map((reason) => (
-                                <li key={reason}>
-                                  {reason.replaceAll('_', ' ')}
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        ))}
-                    </article>
-                  ))}
-                </div>
-              </>
-            )}
-          </>
-        )}
+                            {item.classification}
+                          </span>
+                        </div>
+                        {item.quotation ? (
+                          <blockquote>
+                            “{item.quotation}”
+                            <cite className="mono">
+                              SOURCE CHARACTERS {item.start}–{item.end}
+                            </cite>
+                          </blockquote>
+                        ) : (
+                          <p className="no-evidence">
+                            No source evidence. To be confirmed.
+                          </p>
+                        )}
+                        {item.needs_review && (
+                          <small>Human review needed</small>
+                        )}
+                        {validation
+                          ?.filter((check) => check.item_id === item.id)
+                          .map((check) => (
+                            <div
+                              className="evidence-diagnostic"
+                              key={check.item_id}
+                            >
+                              <p>
+                                <strong>
+                                  {check.status === 'pass'
+                                    ? 'Validation passed'
+                                    : 'Needs review'}
+                                </strong>{' '}
+                                · Diagnostic {check.score.toFixed(2)} /
+                                threshold {check.threshold.toFixed(2)}
+                              </p>
+                              <p>
+                                Q {check.q} · H {check.h} · P(E){' '}
+                                {check.p_entailment.toFixed(2)} ·{' '}
+                                {check.entailment_backend}
+                              </p>
+                              <ul>
+                                {check.reasons.map((reason) => (
+                                  <li key={reason}>
+                                    {reason.replaceAll('_', ' ')}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          ))}
+                      </article>
+                    ))}
+                  </div>
+                </>
+              )}
+            </>
+          )}
+        </div>
       </div>
+      {sessionId && !!result?.items.length && (
+        <div className="workbench-decisions">
+          <Clarification
+            sessionId={sessionId}
+            questions={questions}
+            draft={draft}
+            busy={busy || validating || clarifying || editingBrief}
+            generate={() => clarify('generate')}
+            preview={() => clarify('draft')}
+            respond={respond}
+          />
+          <BriefEditor
+            sessionId={sessionId}
+            evidenceVersion={evidenceVersion}
+            blocked={busy || validating || clarifying || editingBrief}
+            onBusy={setEditingBrief}
+            onStatus={setBriefStatus}
+          />
+        </div>
+      )}
     </div>
   );
 }

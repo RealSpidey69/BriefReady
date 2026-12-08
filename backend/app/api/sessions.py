@@ -1,7 +1,11 @@
+from typing import Literal
+
 from fastapi import APIRouter, HTTPException, Response
+from fastapi.responses import PlainTextResponse
 
 from app.evidence.types import SessionValidation
 from app.schemas.analysis import AnalysisResult
+from app.schemas.brief import BriefEdit, BriefRevision, BriefView
 from app.schemas.clarification import (
     ClarificationResult,
     ClarificationState,
@@ -10,6 +14,7 @@ from app.schemas.clarification import (
 )
 from app.schemas.domain import Session, SessionCreate, SessionDetail
 from app.services.analysis import AnalysisInputError, Analyzer
+from app.services.brief import BriefConflict, BriefService
 from app.services.clarification import ClarificationConflict, Clarifier
 from app.services.storage import NotFoundError, Storage
 from app.services.validation import Validator
@@ -21,6 +26,47 @@ def session_router(
     router = APIRouter(prefix="/sessions", tags=["sessions"])
 
     clarifier = Clarifier(storage, validator)
+
+    briefs = BriefService(storage, validator.pipeline)
+
+    @router.post("/{session_id}/brief/refine", response_model=BriefView)
+    def refine_brief(session_id: str):
+        try:
+            return briefs.refine(session_id)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+
+    @router.patch("/{session_id}/brief", response_model=BriefView)
+    def edit_brief(session_id: str, edit: BriefEdit):
+        try:
+            return briefs.edit(session_id, edit)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        except BriefConflict as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+
+    @router.post("/{session_id}/brief/approve", response_model=BriefView)
+    def approve_brief(session_id: str, request: BriefRevision):
+        try:
+            return briefs.approve(session_id, request.revision)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        except BriefConflict as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+
+    @router.get("/{session_id}/brief/export", response_class=PlainTextResponse)
+    def export_brief(session_id: str, format: Literal["text", "markdown"] = "text"):
+        try:
+            return briefs.export(session_id, markdown=format == "markdown")
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+
+    @router.get("/{session_id}/questions/export", response_class=PlainTextResponse)
+    def export_questions(session_id: str, format: Literal["text", "markdown"] = "text"):
+        try:
+            return clarifier.export(session_id, markdown=format == "markdown")
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
 
     @router.post("/{session_id}/questions/generate", response_model=ClarificationState)
     def generate_questions(session_id: str):

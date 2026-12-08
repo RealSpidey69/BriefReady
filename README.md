@@ -1,6 +1,6 @@
 # BriefReady
 
-BriefReady turns client requests into evidence-linked project proposals. Phase 4 adds a clarification loop with prioritized questions, verbatim client answers, and a partial draft preview. The workspace also shows evidence diagnostics for Confirmed, Unclear, and Missing items.
+BriefReady turns client requests into evidence-linked project proposals. Phase 5 adds an editable project brief, a deliverables checklist, text export, and evidence-gated approval. The workspace also shows evidence diagnostics for Confirmed, Unclear, and Missing items.
 
 ## Requirements
 
@@ -75,7 +75,7 @@ curl --fail -X POST http://127.0.0.1:8004/sessions/SESSION_ID/analyse
 
 With the mock provider, `Build a modern website quickly.` produces exactly one Confirmed item (Website), two Unclear items (Visual style, Deadline), and three Missing items (Pages, Content owner, Definition of done). Every item remains `proposed`, never automatically approved. The result is `needs_review` because decisions remain open.
 
-In the browser, choose **Try the example** or paste your request in the workspace, then choose **Analyse request**. Filter the returned classifications and inspect quotations. The original is locked after capture. **Delete session** deletes its server records and lets you start again. Analysis failures can be retried without recapturing the request. Browser state is currently in memory; reloading leaves server records intact but does not restore the active session. The UI caps input at 20,000 characters and reports lower server limits if configured. No approval, brief editing, or planning UI has been implemented.
+In the browser, choose **Try the example** or paste your request in the workspace, then choose **Analyse request**. Filter the returned classifications and inspect quotations. The original is locked after capture. **Delete session** deletes its server records and lets you start again. Analysis failures can be retried without recapturing the request. Browser state is currently in memory; reloading leaves server records intact but does not restore the active session. The UI caps input at 20,000 characters and reports lower server limits if configured. The workspace includes brief editing and approval after analysis.
 
 The response includes `provider`, `prompt_version`, `attempts`, `status`, `items`, and `review_reasons`. Each item includes `quote_valid` (Q), the exact quotation and character offsets when valid, and review reasons. Failed quotations are retained only as untrusted `proposed_quotation`; verified quotation, source link, and offsets stay empty. Failed-Q Confirmed proposals become Unclear. Missing decisions have no source evidence. Offsets count Unicode characters, not UTF-16 code units.
 
@@ -89,11 +89,11 @@ After analysis, choose **Validate evidence** in the workspace, or call:
 curl --fail -X POST http://127.0.0.1:8004/sessions/SESSION_ID/validate
 ```
 
-The response contains per-item `pass` / `needs_review`, reasons, Q, H, P(E), diagnostic score, threshold, retrieved candidates, checked source IDs, and configured backend labels. `eligible_item_ids` includes only passing items. The golden example remains in review because it has no human approvals. Validation never changes approval status or grants commitments. HTTP approval is planned for a later phase.
+The response contains per-item `pass` / `needs_review`, reasons, Q, H, P(E), diagnostic score, threshold, retrieved candidates, checked source IDs, and configured backend labels. `eligible_item_ids` includes only passing items. The golden example starts in review and receives human approvals through the brief workflow. Validation itself is read-only.
 
 The pipeline checks Q and stored offsets first, retrieves candidate spans with NumPy cosine, then evaluates the complete supporting document and every verified client source for contradictions before applying H. Similarity never substitutes for Q or entailment. Research, AI proposals, unverified responses, and other sessions are excluded as evidence. H requires an approved item and an explicit, current human approval audit event. Original client requests are eligible automatically. Client answers become eligible when a reviewer accepts or corrects a concrete answer in the clarification workflow, or through internal `Storage.verify_response`. Verification records a user action in this local workflow. It does not authenticate the reviewer or client.
 
-`V = Q × H × P(E)` and the default threshold **0.90** are **illustrative diagnostics, not validated probabilities**. Neutral, contradiction, missing/unverified evidence, open review flags, no approval, component errors, or a session change during validation all force review regardless of score. Validation is a read-only snapshot; consumers must revalidate current state before using an item in a future approved brief. No brief exporter exists yet.
+`V = Q × H × P(E)` and the default threshold **0.90** are **illustrative diagnostics, not validated probabilities**. Neutral, contradiction, missing/unverified evidence, open review flags, no approval, component errors, or a session change during validation all force review regardless of score. Brief approval reruns these checks on current evidence before recording the decision.
 
 Default `EVIDENCE_BACKEND=mock` uses deterministic English rules and hashed word vectors with real NumPy cosine. These make tests and local demos reproducible; they do not establish real-world NLI accuracy. Optional local model adapters are lazy and require:
 
@@ -137,6 +137,34 @@ curl --fail http://127.0.0.1:8004/sessions/SESSION_ID/brief/draft
 Generation returns open and deferred questions and the current items. A response returns those lists, the recorded answer, and a fresh validation diagnostic for the affected item. Accept and edit require nonblank text, up to 2,000 characters. Text is stored verbatim. Reject and defer accept an optional note, which stays outside verified evidence. Repeating the latest identical response returns the recorded answer. A different response on a closed question returns 409.
 
 Concrete accepted and corrected answers update the linked item to Confirmed with exact offsets into a verified `client_response`. The item remains proposed and still requires human approval for validation to pass. Question wording, priorities, and ambiguity checks use deterministic English rules with a generic prompt for unfamiliar categories. The reviewer decides whether the submitted text accurately answers the question. The draft preview is read-only and marked `DRAFT - not approved`.
+
+## Refine and approve a brief (Phase 5)
+
+Choose **Build brief** after analysis. The editor starts with verbatim evidence for confirmed items. Open decisions and unchecked checklist entries say **To be confirmed**. Answer clarifying questions and choose **Refresh brief** to bring in their evidence. Refresh preserves saved edits whose evidence has stayed the same.
+
+Edit the wording of confirmed fields and choose **Save changes**. Use **Copy brief** or **Copy questions** for plain text. **Approve** reviews the saved version against the current client evidence and records a human decision. If validation flags unsupported wording, revise that field or clarify it with the client. Saving different wording after approval returns the brief to draft. Unresolved fields remain placeholders in both draft and approved exports.
+
+The Phase 5 endpoints are under `/sessions/SESSION_ID`:
+
+| Method and route | Behavior |
+| --- | --- |
+| `POST /brief/refine` | Build or refresh the saved brief and checklist |
+| `PATCH /brief` | Save `{"revision":"REVISION","values":{"ITEM_ID":"Edited wording"}}` |
+| `POST /brief/approve` | Approve the saved `{"revision":"REVISION"}` after evidence validation |
+| `GET /brief/export` | Export the saved brief and checklist |
+| `GET /questions/export` | Export open and deferred questions in priority order |
+
+Both exports accept `?format=text` (default) or `?format=markdown`. Use the revision returned by refine or save. A stale revision or blocked approval returns 409.
+
+To run the Chromium end-to-end test, start `LLM_PROVIDER=mock EVIDENCE_BACKEND=mock make dev` in one terminal. From the repository root in another terminal:
+
+```sh
+.venv/bin/python -m pip install playwright
+.venv/bin/python -m playwright install chromium
+.venv/bin/python scripts/phase5_e2e.py
+```
+
+Set `BRIEFREADY_CHROMIUM` to a local Chromium executable to use it instead of downloading Playwright's browser.
 
 ## AI configuration
 
