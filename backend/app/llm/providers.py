@@ -96,7 +96,9 @@ class GroqProvider(OpenAIProvider):
 
     name = "groq"
     url = "https://api.groq.com/openai/v1/chat/completions"
-    max_tokens = 8192
+    # Groq's free tier allows 8,000 tokens per minute and counts the reserved
+    # reply size, so 8,192 would exceed it. Analyses use about 1,000.
+    max_tokens = 4096
 
 
 # Model IDs change often. Override with LLM_MODEL when a default is retired.
