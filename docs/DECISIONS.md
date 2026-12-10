@@ -62,3 +62,43 @@
 - LLM fallback is explicit opt-in for local NLI errors only, never for neutral or contradiction outcomes. Reuse provider transports with an injectable output schema so Claude receives the NLI schema rather than the analysis schema. Use versioned untrusted-data NLI prompts and one schema retry.
 - Default threshold 0.90 and V=Q×H×P(E) are illustrative diagnostics, not validated probabilities. Hard review gates remain independent of this number. UI exposes this label along with Q/H/P(E), configured NLI backend, threshold, and review reasons.
 - Model adapters are tested using stubs/mocked transports. Real model inference, downloads, and live LLM quality are not claimed. No Phase 4 question loop or Phase 5 approval UI is introduced.
+
+## Phase 4
+
+- Generate deterministic English prompts for unresolved analysis items. Use known decision priorities and a generic fallback. Reuse the existing question ID for a follow-up after a recognized vague answer. Deferred questions remain visible after open questions. Rejected questions close and leave the underlying item unresolved.
+- Treat accept as recording the client's words and edit as submitting a corrected answer confirmed with the client. Both require explicit nonblank text. Apply conservative phrase checks to ask for specificity when necessary. The reviewer is responsible for matching a concrete answer to the question. No provider invents an answer or interprets rejected or deferred notes as evidence.
+- Commit source, answer, question, item, approval invalidation, and audit updates together in SQLite. An identical retry reuses the latest answer for that question. Revalidate the affected item after commit without holding a database lock through model calls. Use the explicit answer as the claim for that item and preserve the separate approval gate. The stored initial analysis remains a historical snapshot.
+- Meet the partial draft requirement with a read-only preview of current items. Display confirmed quotations and mark unresolved values “To be confirmed.” The preview is always a draft. Editable briefs, checklists, export, and approval belong to Phase 5.
+
+## Phase 5
+
+- Keep one structured editable brief per session using the existing Brief and ChecklistEntry storage. Optional fields in existing JSON support legacy records without a database migration. Derive checklist status from evidence, and retain saved wording on refresh when its linked evidence is unchanged.
+- The initial brief includes only exactly linked quotations from verified client sources. Open fields remain placeholders and become editable after clarification. Saved wording is draft text until approval explicitly checks it against the same source and the other verified client evidence. The deterministic mock remains a limited English diagnostic.
+- Treat approval as an explicit human decision about the current revision. Validate outside the SQLite write transaction, then compare the evidence fingerprint and revision again. Commit the supported item approvals and brief approval together with audit events. A saved content edit or a change to clarification evidence invalidates brief approval.
+- Offer plain text and Markdown exports of the saved revision. The UI copies plain text and shows selectable text if clipboard access is unavailable. Approved exports visibly preserve any open decisions as “To be confirmed.”
+- The workspace stepper shows the seven stages and identifies stages requiring human approval. Research and planning remain informational stages in this phase.
+
+## Phase 6
+
+- Require an approved brief before planning. Use deterministic, extractive templates. A field participates only if its approved wording is present verbatim in its verified quotation. This preserves scope reductions and excludes paraphrased or inserted dates. Deadline and completion fields become standalone checks.
+- Allow edits through delivery or review wording templates. The underlying output and client quotation are fixed by the approved brief. Every edit returns the entry to proposed. Individual decisions are audited and compare the entry version under the SQLite write lock.
+- Bind plan rows to the exact approved brief revision via optional JSON fields on existing records. Keep old rows for audit history. Only the current revision can be edited or exported. A criterion attached to a milestone is exported only when both are approved, and the brief ends with the resulting definition of done.
+
+## Phase 7
+
+- Make the local research stage opt-in and require a separate flag for live excerpts. Use five curated, provenance-linked checklists. Match topical terms before ranking candidates with existing NumPy cosine and hashed word vectors. Unmatched requests stay local.
+- Use a fixed reference URL per domain instead of a general search endpoint. Require allow-listed HTTPS and only public DNS answers, pin the connection to the checked address, verify TLS against the original hostname, and disable redirect processing and proxies. Bound response time and size. Strip active and hidden elements and display only plain-text excerpts.
+- Keep results as research source records. Use curated questions for newly generated questions linked to existing unresolved items. Excerpts stay in the reference panel. Research never creates requirements, modifies classifications, verifies a source, or approves a decision.
+
+## Phase 8
+
+- Default dictation to off. Discover capability from the health response, require explicit consent before microphone access and upload, and require review before inserting the transcript into the editable request. Keep the original machine transcript alongside the final source wording in the session.
+- Transcribe in memory with optional local faster-whisper weights. Cap the upload and decoded samples. Keep the audio outside session records and provide typed input when recording or transcription is unavailable.
+- Accept a user-supplied, explicitly verified translation as interpretation context. Preserve source wording and compute evidence offsets only against the original. A changed request or translation needs a fresh confirmation in the workspace.
+- Use native form controls, visible focus, text status and classification labels, and automatic text direction for multilingual fields. Run axe against the primary workflow and exercise optional dictation with a fake microphone.
+
+## Phase 9
+
+- Replay annotated single-prompt outputs with and without the real workflow gates. Report commitment coverage separately from unsupported commitments, and measure both question precision and recall.
+- Apply a bounded request body and fixed-window rate limits before API handlers, keep provider response limits on streaming reads, and return validation errors without echoing request values. Disable access logging in supplied run configurations. Use SQLite secure deletion in writable transactions.
+- Use a Vercel static build with a public API origin and a Render backend with an exact CORS origin. Persist SQLite on one Render disk. Keep the no-key local demo as the fallback.

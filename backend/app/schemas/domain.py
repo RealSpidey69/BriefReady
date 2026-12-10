@@ -39,8 +39,22 @@ class Record(BaseModel):
     updated_at: datetime = Field(default_factory=now)
 
 
+class ReviewedText(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    text: str = Field(min_length=1, max_length=100_000)
+    verified: bool
+
+    @model_validator(mode="after")
+    def require_review(self) -> Self:
+        if not self.verified or not self.text.strip():
+            raise ValueError("Review and verify this text before submitting it")
+        return self
+
+
 class Session(Record):
     title: str = "Untitled session"
+    transcript: ReviewedText | None = None
+    translation: ReviewedText | None = None
 
 
 class SessionRecord(Record):
@@ -69,6 +83,7 @@ class Item(Approvable):
     review_reasons: list[str] = Field(default_factory=list)
     proposed_quotation: str | None = None
     quote_valid: bool | None = None
+    clarification_claim: Text | None = None
 
     @model_validator(mode="after")
     def evidence_shape(self) -> Self:
@@ -105,7 +120,16 @@ class Answer(SessionRecord):
     action: str = Field(pattern="^(accept|edit|reject|defer)$")
 
 
+class BriefField(BaseModel):
+    item_id: Text
+    label: Text
+    value: str | None = None
+    quotation: str | None = None
+    source_document_id: str | None = None
+
+
 class Brief(Approvable):
+    fields: list[BriefField] | None = None
     content: str = ""
 
 
@@ -116,14 +140,19 @@ class ChecklistEntry(Approvable):
     checked: bool = False
 
 
-class Milestone(Approvable):
+class PlanEntry(Approvable):
     brief_id: Text
+    brief_revision: datetime | None = None
+    scope_item_id: str | None = None
+    wording: str = "default"
+
+
+class Milestone(PlanEntry):
     title: Text
     expected_output: str = ""
 
 
-class AcceptanceCriterion(Approvable):
-    brief_id: Text
+class AcceptanceCriterion(PlanEntry):
     milestone_id: str | None = None
     text: Text
 
@@ -139,6 +168,8 @@ class AuditEvent(SessionRecord):
 class SessionCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     original_request: str = Field(min_length=1, max_length=100_000)
+    transcript: ReviewedText | None = None
+    translation: ReviewedText | None = None
     title: str = Field(default="Untitled session", max_length=200)
 
 

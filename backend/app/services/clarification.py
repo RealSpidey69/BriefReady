@@ -1,0 +1,272 @@
+import re
+from sqlite3 import Connection
+
+from app.schemas.clarification import (
+    ClarificationResult,
+    ClarificationState,
+    DraftPreview,
+    QuestionResponse,
+)
+from app.schemas.domain import (
+    Answer,
+    ApprovalStatus,
+    AuditEvent,
+    Classification,
+    Item,
+    Question,
+    Session,
+    SourceDocument,
+    SourceType,
+    now,
+)
+from app.services.analysis import SUSPICIOUS
+from app.services.export_text import inline_text
+from app.services.research import Researcher
+from app.services.storage import NotFoundError, Storage
+from app.services.validation import Validator
+
+QUESTIONS = {
+    "pages": (10, "Which pages do you need on day one?"),
+    "deadline": (20, "What date do you need it live by?"),
+    "content owner": (30, "Who will supply the text and images?"),
+    "project scope": (10, "What would you like us to deliver?"),
+    "definition of done": (40, "What needs to be in place for you to call this done?"),
+    "visual style": (50, "What should it look and feel like?"),
+}
+UNDECIDED = re.compile(
+    r"(?:i\s+)?(?:don['’]t know|not sure|undecided|tbd|to be confirmed|"
+    r"asap|soon|quickly|modern|simple|yes|no|maybe|n/?a|[\W_]+)[.!?]*",
+    re.I,
+)
+HEDGED = re.compile(r"^(?:maybe\b|probably\b|not sure\b|i think\b)", re.I)
+FOLLOW_UP = "Could you give a specific answer, or defer this until you know? "
+
+
+class ClarificationConflict(ValueError):
+    pass
+
+
+class Clarifier:
+    def __init__(
+        self,
+        storage: Storage,
+        validator: Validator,
+        researcher: Researcher | None = None,
+    ):
+        self.storage = storage
+        self.validator = validator
+        self.researcher = researcher
+
+    def _state(self, connection: Connection, session_id: str) -> ClarificationState:
+        items = self.storage._list(connection, Item, session_id)
+        unresolved = {
+            item.id for item in items if item.classification != Classification.CONFIRMED
+        }
+        questions = self.storage._list(connection, Question, session_id)
+        return ClarificationState(
+            items=items,
+            questions=sorted(
+                (
+                    q
+                    for q in questions
+                    if q.status in ("open", "deferred") and q.item_id in unresolved
+                ),
+                key=lambda q: (q.status == "deferred", q.priority, q.created_at),
+            ),
+        )
+
+    def generate(self, session_id: str) -> ClarificationState:
+        with self.storage.transaction() as connection:
+            self.storage._get(connection, Session, session_id)
+            state = self._state(connection, session_id)
+            existing = {
+                q.item_id for q in self.storage._list(connection, Question, session_id)
+            }
+            hints = (
+                self.researcher.question_hints(connection, session_id)
+                if self.researcher is not None
+                else {}
+            )
+            for item in state.items:
+                if (
+                    item.classification == Classification.CONFIRMED
+                    or item.id in existing
+                ):
+                    continue
+                priority, text = QUESTIONS.get(
+                    item.label.casefold(),
+                    (60, f"What should we agree on for “{item.label}”?"),
+                )
+                self.storage._write(
+                    connection,
+                    Question(
+                        session_id=session_id,
+                        item_id=item.id,
+                        text=hints.get(item.label.casefold(), text),
+                        priority=priority,
+                    ),
+                    insert=True,
+                )
+            return self._state(connection, session_id)
+
+    def respond(
+        self, session_id: str, question_id: str, response: QuestionResponse
+    ) -> ClarificationResult:
+        with self.storage.transaction() as connection:
+            question = self.storage._get(connection, Question, question_id)
+            if question.session_id != session_id or question.item_id is None:
+                raise NotFoundError("Question not found")
+            item = self.storage._get(connection, Item, question.item_id)
+            previous = next(
+                (
+                    answer
+                    for answer in reversed(
+                        self.storage._list(connection, Answer, session_id)
+                    )
+                    if answer.question_id == question_id
+                ),
+                None,
+            )
+            if previous and (previous.action, previous.text) == (
+                response.action,
+                response.text,
+            ):
+                answer = previous
+            else:
+                if (
+                    question.status not in ("open", "deferred")
+                    or item.classification == Classification.CONFIRMED
+                ):
+                    raise ClarificationConflict("This question has already closed")
+                answer = self._apply(connection, question, item, response)
+            state = self._state(connection, session_id)
+        evidence = self.validator.validate_session(session_id, item_id=item.id).results[
+            0
+        ]
+        return ClarificationResult(
+            questions=state.questions,
+            items=state.items,
+            answer=answer,
+            evidence=evidence,
+        )
+
+    def _apply(
+        self,
+        connection: Connection,
+        question: Question,
+        item: Item,
+        response: QuestionResponse,
+    ) -> Answer:
+        text = response.text.strip()
+        submitted = response.action in ("accept", "edit")
+        confirmed = (
+            submitted
+            and not UNDECIDED.fullmatch(text)
+            and not HEDGED.search(text)
+            and not text.endswith("?")
+            and not SUSPICIOUS.search(text)
+        )
+        source = None
+        if response.text:
+            source = self.storage._write(
+                connection,
+                SourceDocument(
+                    session_id=item.session_id,
+                    source_type=SourceType.CLIENT_RESPONSE,
+                    text=response.text,
+                ),
+                insert=True,
+            )
+        if confirmed and source is not None:
+            self.storage._audit(connection, source, "source_verified", "user")
+            self.storage._write(
+                connection,
+                item.model_copy(
+                    update={
+                        "classification": Classification.CONFIRMED,
+                        "quotation": source.text,
+                        "clarification_claim": text,
+                        "start": 0,
+                        "end": len(source.text),
+                        "source_type": source.source_type,
+                        "source_document_id": source.id,
+                        "quote_valid": True,
+                        "proposed_quotation": None,
+                        "needs_review": False,
+                        "review_reasons": [],
+                        "approval_status": ApprovalStatus.PROPOSED,
+                        "updated_at": now(),
+                    }
+                ),
+                insert=False,
+            )
+        status = {"reject": "rejected", "defer": "deferred"}.get(
+            response.action, "resolved" if confirmed else "open"
+        )
+        prompt = question.text
+        if submitted and not confirmed and not prompt.startswith(FOLLOW_UP):
+            prompt = FOLLOW_UP + prompt
+        self.storage._write(
+            connection,
+            question.model_copy(
+                update={"status": status, "text": prompt, "updated_at": now()}
+            ),
+            insert=False,
+        )
+        answer = self.storage._write(
+            connection,
+            Answer(
+                session_id=item.session_id,
+                question_id=question.id,
+                source_document_id=source.id if source else None,
+                text=response.text,
+                action=response.action,
+            ),
+            insert=True,
+        )
+        self.storage._write(
+            connection,
+            AuditEvent(
+                session_id=item.session_id,
+                entity_type="Question",
+                entity_id=question.id,
+                action=f"question_{response.action}",
+                actor="user",
+                details={
+                    "answer_id": answer.id,
+                    "item_id": item.id,
+                    "status": status,
+                    **({"source_id": source.id} if source else {}),
+                },
+            ),
+            insert=True,
+        )
+        self.storage._invalidate_briefs(connection, item.session_id)
+        return answer
+
+    def export(self, session_id: str, *, markdown: bool) -> str:
+        with self.storage.transaction() as connection:
+            self.storage._get(connection, Session, session_id)
+            questions = self._state(connection, session_id).questions
+        heading = "Questions for the client"
+        lines = [f"# {heading}" if markdown else heading, ""]
+        for index, question in enumerate(questions, start=1):
+            status = " (deferred)" if question.status == "deferred" else ""
+            text = inline_text(question.text, markdown=markdown)
+            lines.append(f"{index}. {text}{status}")
+        if not questions:
+            lines.append("No open or deferred questions.")
+        return "\n".join(lines) + "\n"
+
+    def draft(self, session_id: str) -> DraftPreview:
+        return DraftPreview(
+            fields=[
+                {
+                    "label": item.label,
+                    "value": (item.quotation or "To be confirmed")
+                    if item.classification == Classification.CONFIRMED
+                    else "To be confirmed",
+                }
+                for item in self.storage.list(Item, session_id)
+            ]
+        )

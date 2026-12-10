@@ -1,17 +1,245 @@
+from typing import Literal
+
 from fastapi import APIRouter, HTTPException, Response
+from fastapi.responses import PlainTextResponse
 
 from app.evidence.types import SessionValidation
 from app.schemas.analysis import AnalysisResult
-from app.schemas.domain import Session, SessionCreate, SessionDetail
+from app.schemas.brief import BriefEdit, BriefRevision, BriefView
+from app.schemas.clarification import (
+    ClarificationResult,
+    ClarificationState,
+    DraftPreview,
+    QuestionResponse,
+)
+from app.schemas.domain import (
+    ApprovalStatus,
+    AuditEvent,
+    Question,
+    Session,
+    SessionCreate,
+    SessionDetail,
+    SourceDocument,
+    SourceType,
+)
+from app.schemas.plan import PlanDecision, PlanView
+from app.schemas.research import ResearchResult
+from app.schemas.workspace import ActivityEntry, WorkspaceSnapshot
 from app.services.analysis import AnalysisInputError, Analyzer
+from app.services.brief import BriefConflict, BriefService
+from app.services.clarification import ClarificationConflict, Clarifier
+from app.services.plan import PlanConflict, Planner
+from app.services.research import Researcher
 from app.services.storage import NotFoundError, Storage
 from app.services.validation import Validator
 
 
 def session_router(
-    storage: Storage, analyzer: Analyzer, validator: Validator
+    storage: Storage,
+    analyzer: Analyzer,
+    validator: Validator,
+    researcher: Researcher | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/sessions", tags=["sessions"])
+
+    clarifier = Clarifier(storage, validator, researcher)
+
+    briefs = BriefService(storage, validator.pipeline)
+
+    planner = Planner(storage)
+
+    if researcher is not None:
+
+        @router.post("/{session_id}/research", response_model=ResearchResult)
+        def research(session_id: str):
+            try:
+                return researcher.run(session_id)
+            except NotFoundError as error:
+                raise HTTPException(status_code=404, detail=str(error)) from error
+
+    @router.get("/{session_id}/workspace", response_model=WorkspaceSnapshot)
+    def restore_workspace(session_id: str, response: Response):
+        try:
+            with storage.transaction() as connection:
+                capture = storage._session_detail(connection, session_id)
+                analysis = storage._analysis(connection, session_id)
+                current = clarifier._state(connection, session_id)
+                brief = briefs._current(connection, session_id)
+                plan = (
+                    planner.view(connection, brief)
+                    if brief and brief.approval_status == ApprovalStatus.APPROVED
+                    else None
+                )
+                if researcher is not None:
+                    response.headers["X-BriefReady-Research"] = "enabled"
+                return WorkspaceSnapshot(
+                    capture=capture,
+                    analysis=(
+                        analysis.model_copy(update={"items": current.items})
+                        if analysis
+                        else None
+                    ),
+                    questions=(
+                        current.questions
+                        if storage._list(connection, Question, session_id)
+                        else None
+                    ),
+                    brief=briefs._view(connection, brief) if brief else None,
+                    plan=plan if plan and (plan.milestones or plan.criteria) else None,
+                    research=(
+                        researcher._latest(connection, session_id)
+                        if researcher
+                        else None
+                    ),
+                )
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+
+    @router.get("/{session_id}/sources/{source_id}", response_model=SourceDocument)
+    def view_source(session_id: str, source_id: str):
+        try:
+            _, sources, _, _ = storage.evidence_snapshot(session_id)
+            for source in sources:
+                if (
+                    source.document.id == source_id
+                    and source.verified
+                    and source.document.source_type
+                    in (SourceType.CLIENT_REQUEST, SourceType.CLIENT_RESPONSE)
+                ):
+                    return source.document
+        except NotFoundError:
+            pass
+        raise HTTPException(status_code=404, detail="Client evidence source not found")
+
+    @router.get("/{session_id}/activity", response_model=list[ActivityEntry])
+    def activity(session_id: str):
+        try:
+            events = storage.list(AuditEvent, session_id)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        descriptions = {
+            ("Session", "created"): "Original request captured",
+            ("Session", "analysis_completed"): "Analysis completed",
+            ("Question", "question_accept"): "Client answer reviewed",
+            ("Question", "question_edit"): "Corrected answer reviewed",
+            ("Question", "question_reject"): "Clarification rejected",
+            ("Question", "question_defer"): "Clarification deferred",
+            ("Brief", "created"): "Draft brief built",
+            ("Brief", "refined"): "Brief refreshed",
+            ("Brief", "edited"): "Brief wording edited",
+            ("Brief", "approved"): "Brief approved",
+            ("Brief", "approval_invalidated"): "Brief approval invalidated",
+            ("Milestone", "approved"): "Milestone approved",
+            ("Milestone", "edited"): "Milestone revised",
+            ("Milestone", "rejected"): "Milestone rejected",
+            ("AcceptanceCriterion", "approved"): "Acceptance check approved",
+            ("AcceptanceCriterion", "edited"): "Acceptance check revised",
+            ("AcceptanceCriterion", "rejected"): "Acceptance check rejected",
+        }
+        entries = []
+        for event in reversed(events):
+            description = descriptions.get((event.entity_type, event.action))
+            if description:
+                entries.append(
+                    ActivityEntry(
+                        id=event.id,
+                        timestamp=event.created_at,
+                        description=description,
+                    )
+                )
+                if len(entries) == 30:
+                    break
+        return entries
+
+    @router.post("/{session_id}/plan/propose", response_model=PlanView)
+    def propose_plan(session_id: str):
+        try:
+            return planner.propose(session_id)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        except PlanConflict as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+
+    @router.post("/{session_id}/plan/{kind}/{entry_id}", response_model=PlanView)
+    def decide_plan(
+        session_id: str,
+        kind: Literal["milestones", "criteria"],
+        entry_id: str,
+        decision: PlanDecision,
+    ):
+        try:
+            return planner.decide(session_id, kind, entry_id, decision)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        except PlanConflict as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+
+    @router.post("/{session_id}/brief/refine", response_model=BriefView)
+    def refine_brief(session_id: str):
+        try:
+            return briefs.refine(session_id)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+
+    @router.patch("/{session_id}/brief", response_model=BriefView)
+    def edit_brief(session_id: str, edit: BriefEdit):
+        try:
+            return briefs.edit(session_id, edit)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        except BriefConflict as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+
+    @router.post("/{session_id}/brief/approve", response_model=BriefView)
+    def approve_brief(session_id: str, request: BriefRevision):
+        try:
+            return briefs.approve(session_id, request.revision)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        except BriefConflict as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+
+    @router.get("/{session_id}/brief/export", response_class=PlainTextResponse)
+    def export_brief(session_id: str, format: Literal["text", "markdown"] = "text"):
+        try:
+            return briefs.export(session_id, markdown=format == "markdown")
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+
+    @router.get("/{session_id}/questions/export", response_class=PlainTextResponse)
+    def export_questions(session_id: str, format: Literal["text", "markdown"] = "text"):
+        try:
+            return clarifier.export(session_id, markdown=format == "markdown")
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+
+    @router.post("/{session_id}/questions/generate", response_model=ClarificationState)
+    def generate_questions(session_id: str):
+        try:
+            return clarifier.generate(session_id)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail="Session not found") from error
+
+    @router.post(
+        "/{session_id}/questions/{question_id}/respond",
+        response_model=ClarificationResult,
+    )
+    def respond(session_id: str, question_id: str, response: QuestionResponse):
+        try:
+            return clarifier.respond(session_id, question_id, response)
+        except NotFoundError as error:
+            raise HTTPException(
+                status_code=404, detail="Question or session not found"
+            ) from error
+        except ClarificationConflict as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+
+    @router.get("/{session_id}/brief/draft", response_model=DraftPreview)
+    def draft_preview(session_id: str):
+        try:
+            return clarifier.draft(session_id)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail="Session not found") from error
 
     @router.post("/{session_id}/validate", response_model=SessionValidation)
     def validate(session_id: str):
@@ -21,15 +249,21 @@ def session_router(
             raise HTTPException(status_code=404, detail="Session not found") from error
 
     @router.post("", response_model=SessionDetail, status_code=201)
-    def create_session(request: SessionCreate):
+    def create_session(request: SessionCreate, response: Response):
         if (
             not request.original_request.strip()
             or len(request.original_request) > analyzer.max_chars
+            or any(
+                entry and len(entry.text) > analyzer.max_chars
+                for entry in (request.transcript, request.translation)
+            )
         ):
             raise HTTPException(
                 status_code=422,
                 detail=f"Text required; limit: {analyzer.max_chars} characters",
             )
+        if researcher is not None:
+            response.headers["X-BriefReady-Research"] = "enabled"
         return storage.create_session(request)
 
     @router.post("/{session_id}/analyse", response_model=AnalysisResult)

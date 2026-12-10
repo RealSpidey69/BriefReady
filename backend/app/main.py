@@ -1,16 +1,23 @@
 import sqlite3
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from app.api.limits import RequestLimits
 from app.api.sessions import session_router
+from app.api.voice import MAX_AUDIO_BYTES, voice_router
 from app.config import Settings
 from app.db import check_database, initialize_database
 from app.llm.providers import Provider, select_provider
 from app.services.analysis import Analyzer
+from app.services.research import Researcher
 from app.services.storage import Storage
 from app.services.validation import Validator, build_pipeline
+from app.services.voice import Transcriber
 
 
 class HealthResponse(BaseModel):
@@ -29,6 +36,39 @@ def create_app(
         yield
 
     application = FastAPI(title=configuration.app_name, lifespan=lifespan)
+    application.add_middleware(
+        RequestLimits,
+        per_client=configuration.request_limit_per_minute,
+        total=configuration.request_limit_total_per_minute,
+        audio_limit=MAX_AUDIO_BYTES,
+    )
+    if configuration.frontend_origin:
+        application.add_middleware(
+            CORSMiddleware,
+            allow_origins=[configuration.frontend_origin],
+            allow_methods=["GET", "POST", "PATCH", "DELETE"],
+            allow_headers=["Content-Type", "X-BriefReady-Voice-Consent"],
+            expose_headers=[
+                "Retry-After",
+                "X-BriefReady-Voice",
+                "X-BriefReady-Research",
+                "X-BriefReady-Analysis-Provider",
+                "X-BriefReady-Evidence-Fallback",
+            ],
+        )
+
+    @application.exception_handler(RequestValidationError)
+    async def invalid_request(request: Request, error: RequestValidationError):
+        return JSONResponse(
+            {
+                "detail": [
+                    {"type": issue["type"], "msg": issue["msg"]}
+                    for issue in error.errors()
+                ]
+            },
+            status_code=422,
+        )
+
     storage = Storage(configuration.resolved_database_path)
     analyzer = Analyzer(
         storage,
@@ -37,18 +77,40 @@ def create_app(
     )
     application.include_router(
         session_router(
-            storage, analyzer, Validator(storage, build_pipeline(configuration))
+            storage,
+            analyzer,
+            Validator(storage, build_pipeline(configuration)),
+            Researcher(storage, web_enabled=configuration.research_web_enabled)
+            if configuration.research_enabled
+            else None,
         )
     )
 
+    if configuration.voice_enabled:
+        application.include_router(
+            voice_router(
+                Transcriber(configuration.voice_model, configuration.analysis_max_chars)
+            )
+        )
+
     @application.get("/health", response_model=HealthResponse)
-    def health() -> HealthResponse:
+    def health(response: Response) -> HealthResponse:
         try:
             check_database(configuration.resolved_database_path)
         except sqlite3.Error as error:
             raise HTTPException(
                 status_code=503, detail="Database unavailable"
             ) from error
+        response.headers["X-BriefReady-Analysis-Provider"] = analyzer.provider.name
+        response.headers["X-BriefReady-Evidence-Fallback"] = (
+            "enabled"
+            if configuration.evidence_backend == "hf"
+            and configuration.evidence_llm_fallback
+            and analyzer.provider.name != "mock"
+            else "disabled"
+        )
+        if configuration.voice_enabled:
+            response.headers["X-BriefReady-Voice"] = "enabled"
         return HealthResponse(status="ok", database="ok")
 
     return application

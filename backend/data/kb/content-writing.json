@@ -1,0 +1,31 @@
+{
+  "id": "content-writing",
+  "name": "Content writing",
+  "terms": [
+    "content writing",
+    "copywriting",
+    "article",
+    "blog",
+    "editorial",
+    "newsletter"
+  ],
+  "publisher": "Government Digital Service",
+  "url": "https://www.gov.uk/guidance/content-design",
+  "topics": [
+    {
+      "item_label": "project scope",
+      "title": "Audience and purpose",
+      "question": "Who is the audience, and what should they be able to do after reading?"
+    },
+    {
+      "item_label": "visual style",
+      "title": "Tone and style",
+      "question": "What tone or editorial style guide should the draft follow?"
+    },
+    {
+      "item_label": "content owner",
+      "title": "Editorial ownership",
+      "question": "Who supplies source material and who signs off on the final copy?"
+    }
+  ]
+}

@@ -10,7 +10,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-.venv/bin/uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8004 &
+.venv/bin/uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8004 --no-access-log &
 pids+=("$!")
 (cd frontend && exec node node_modules/vite/bin/vite.js --host 0.0.0.0 --port 3000 --strictPort) &
 pids+=("$!")

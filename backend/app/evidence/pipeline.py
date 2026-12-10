@@ -3,7 +3,7 @@ from app.evidence.quote_check import quote_check
 from app.evidence.retriever import Retriever, eligible_sources
 from app.evidence.score import diagnostic_score
 from app.evidence.types import EvidenceSource, ValidationResult
-from app.schemas.domain import ApprovalStatus, Classification, Item
+from app.schemas.domain import ApprovalStatus, Classification, Item, SourceType
 
 
 class EvidencePipeline:
@@ -17,7 +17,12 @@ class EvidencePipeline:
         self.threshold = threshold
 
     def validate(
-        self, item: Item, sources: list[EvidenceSource], *, human_approved: bool
+        self,
+        item: Item,
+        sources: list[EvidenceSource],
+        *,
+        human_approved: bool,
+        claim: str | None = None,
     ) -> ValidationResult:
         reasons = []
         candidates = []
@@ -46,11 +51,16 @@ class EvidencePipeline:
             ):
                 reasons.append("source_offsets_mismatch")
         if q and not reasons:
+            # A verified response asserts the submitted answer. Its item label
+            # names the decision category and may not occur in the answer.
+            claim = claim or (
+                item.clarification_claim or item.label
+                if source.source_type == SourceType.CLIENT_RESPONSE
+                else item.label
+            )
             # Q precedes retrieval. No retrieved candidate can repair failed Q.
             try:
-                candidates = self.retriever.retrieve(
-                    item.label, eligible, item.session_id
-                )
+                candidates = self.retriever.retrieve(claim, eligible, item.session_id)
                 if not candidates:
                     reasons.append("no_retrieval_candidates")
             except Exception:
@@ -66,7 +76,7 @@ class EvidencePipeline:
                         # low cosine similarity must not hide a contradiction.
                         for entry in eligible:
                             verdict = self.entailment.classify(
-                                entry.document.text, item.label
+                                entry.document.text, claim
                             )
                             checked.append(entry.document.id)
                             if verdict.label == "contradiction":

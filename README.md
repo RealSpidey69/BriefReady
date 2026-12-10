@@ -1,6 +1,6 @@
 # BriefReady
 
-Phase 3 evidence validation for an evidence-linked project brief tool. The backend captures requests, proposes Confirmed/Unclear/Missing items, and validates evidence through Q / cosine retrieval / entailment / human approval. Claude, OpenAI, and deterministic mocks share validated interfaces. The frontend adapts the supplied Vault design into a monochrome capture/analysis workspace with diagnostic validation. Clarification, brief generation, and planning workflows are not implemented yet.
+BriefReady turns client requests into evidence-linked project proposals. Phase 5 adds an editable project brief, a deliverables checklist, text export, and evidence-gated approval. The workspace also shows evidence diagnostics for Confirmed, Unclear, and Missing items.
 
 ## Requirements
 
@@ -44,7 +44,7 @@ make build
 make format
 ```
 
-Tests use temporary SQLite files and mocked frontend fetch calls. No API keys or external AI calls are needed. `make build` type-checks TypeScript and emits frontend assets in `frontend/dist`. Production serving and deployment are not configured.
+Tests use temporary SQLite files and mocked frontend fetch calls. No API keys or external AI calls are needed. `make build` type-checks TypeScript and emits frontend assets in `frontend/dist`. For split hosting, see the deployment setup below.
 
 ## Session API
 
@@ -75,7 +75,7 @@ curl --fail -X POST http://127.0.0.1:8004/sessions/SESSION_ID/analyse
 
 With the mock provider, `Build a modern website quickly.` produces exactly one Confirmed item (Website), two Unclear items (Visual style, Deadline), and three Missing items (Pages, Content owner, Definition of done). Every item remains `proposed`, never automatically approved. The result is `needs_review` because decisions remain open.
 
-In the browser, choose **Try the example** or paste your request in the workspace, then choose **Analyse request**. Filter the returned classifications and inspect quotations. The original is locked after capture. **Delete session** deletes its server records and lets you start again. Analysis failures can be retried without recapturing the request. Browser state is currently in memory; reloading leaves server records intact but does not restore the active session. The UI caps input at 20,000 characters and reports lower server limits if configured. No approval, brief editing, or planning UI has been implemented.
+In the browser, choose **Try the example** or paste your request in the workspace, then choose **Analyse request**. Filter the returned classifications and inspect quotations. The original is locked after capture. **Delete session** deletes its server records and lets you start again. Analysis failures can be retried without recapturing the request. Reloading the same tab restores the active session and saved decisions when browser tab storage is available. The UI caps input at 20,000 characters and reports lower server limits if configured. The workspace includes brief editing and approval after analysis.
 
 The response includes `provider`, `prompt_version`, `attempts`, `status`, `items`, and `review_reasons`. Each item includes `quote_valid` (Q), the exact quotation and character offsets when valid, and review reasons. Failed quotations are retained only as untrusted `proposed_quotation`; verified quotation, source link, and offsets stay empty. Failed-Q Confirmed proposals become Unclear. Missing decisions have no source evidence. Offsets count Unicode characters, not UTF-16 code units.
 
@@ -89,11 +89,11 @@ After analysis, choose **Validate evidence** in the workspace, or call:
 curl --fail -X POST http://127.0.0.1:8004/sessions/SESSION_ID/validate
 ```
 
-The response contains per-item `pass` / `needs_review`, reasons, Q, H, P(E), diagnostic score, threshold, retrieved candidates, checked source IDs, and configured backend labels. `eligible_item_ids` includes only passing items. The golden example remains in review because it has no human approvals. Validation never changes approval status or grants commitments. The HTTP approval and clarification workflows are not implemented yet.
+The response contains per-item `pass` / `needs_review`, reasons, Q, H, P(E), diagnostic score, threshold, retrieved candidates, checked source IDs, and configured backend labels. `eligible_item_ids` includes only passing items. The golden example starts in review and receives human approvals through the brief workflow. Validation itself is read-only.
 
-The pipeline checks Q and stored offsets first, retrieves candidate spans with NumPy cosine, then evaluates the complete supporting document and every verified client source for contradictions before applying H. Similarity never substitutes for Q or entailment. Research, AI proposals, unverified responses, and other sessions are excluded as evidence. H requires an approved item and an explicit, current human approval audit event. A source response is usable only after internal `Storage.verify_response(source_id, actor="reviewer")`; original user-captured requests are eligible automatically. Verification and approval are internal service actions, not authenticated identity claims.
+The pipeline checks Q and stored offsets first, retrieves candidate spans with NumPy cosine, then evaluates the complete supporting document and every verified client source for contradictions before applying H. Similarity never substitutes for Q or entailment. Research, AI proposals, unverified responses, and other sessions are excluded as evidence. H requires an approved item and an explicit, current human approval audit event. Original client requests are eligible automatically. Client answers become eligible when a reviewer accepts or corrects a concrete answer in the clarification workflow, or through internal `Storage.verify_response`. Verification records a user action in this local workflow. It does not authenticate the reviewer or client.
 
-`V = Q × H × P(E)` and the default threshold **0.90** are **illustrative diagnostics, not validated probabilities**. Neutral, contradiction, missing/unverified evidence, open review flags, no approval, component errors, or a session change during validation all force review regardless of score. Validation is a read-only snapshot; consumers must revalidate current state before using an item in a future approved brief. No brief exporter exists yet.
+`V = Q × H × P(E)` and the default threshold **0.90** are **illustrative diagnostics, not validated probabilities**. Neutral, contradiction, missing/unverified evidence, open review flags, no approval, component errors, or a session change during validation all force review regardless of score. Brief approval reruns these checks on current evidence before recording the decision.
 
 Default `EVIDENCE_BACKEND=mock` uses deterministic English rules and hashed word vectors with real NumPy cosine. These make tests and local demos reproducible; they do not establish real-world NLI accuracy. Optional local model adapters are lazy and require:
 
@@ -118,7 +118,107 @@ To enable an LLM fallback for local NLI errors, set `EVIDENCE_LLM_FALLBACK=true`
 
 Tests exercise the local model adapters with stubbed libraries and the LLM adapters with mocked HTTP. Actual model weights and live provider inference have not been run or benchmarked. The optional model dependencies are not required by the default test suite.
 
-The first schema-valid analysis is stored atomically as an immutable audit snapshot alongside its items. Repeating the endpoint returns that snapshot, including any unresolved items, without new provider calls or duplicate records. It is the initial analysis, not a view of later user edits. Failed schema/provider attempts are audited with no items and can be retried by calling the endpoint again. The adaptive reanalysis loop belongs to Phase 4.
+The first schema-valid analysis is stored atomically as an immutable audit snapshot alongside its items. Repeating the endpoint returns that snapshot, including any unresolved items, without new provider calls or duplicate records. It is the initial analysis, not a view of later user edits. Failed schema/provider attempts are audited with no items and can be retried by calling the endpoint again. The clarification endpoints return current items, including updates made after the initial analysis.
+
+## Clarify a request (Phase 4)
+
+After analysis, choose **Generate questions** under **Ask the client**. Questions about scope and timing appear first for the website example. Enter an answer in the client's own words, then choose **Accept answer** or **Save corrected answer**. **Reject** closes the question and leaves its item unresolved. **Defer** keeps the question available below open questions. Recognized vague answers leave the question open with a follow-up. **Preview draft** works with open or deferred questions and renders unresolved values as “To be confirmed.”
+
+With a session ID from the earlier steps:
+
+```sh
+curl --fail -X POST http://127.0.0.1:8004/sessions/SESSION_ID/questions/generate
+curl --fail -X POST http://127.0.0.1:8004/sessions/SESSION_ID/questions/QUESTION_ID/respond \
+  -H 'Content-Type: application/json' \
+  -d '{"action":"accept","text":"Home, About and Contact."}'
+curl --fail http://127.0.0.1:8004/sessions/SESSION_ID/brief/draft
+```
+
+Generation returns open and deferred questions and the current items. A response returns those lists, the recorded answer, and a fresh validation diagnostic for the affected item. Accept and edit require nonblank text, up to 2,000 characters. Text is stored verbatim. Reject and defer accept an optional note, which stays outside verified evidence. Repeating the latest identical response returns the recorded answer. A different response on a closed question returns 409.
+
+Concrete accepted and corrected answers update the linked item to Confirmed with exact offsets into a verified `client_response`. The item remains proposed and still requires human approval for validation to pass. Question wording, priorities, and ambiguity checks use deterministic English rules with a generic prompt for unfamiliar categories. The reviewer decides whether the submitted text accurately answers the question. The draft preview is read-only and marked `DRAFT - not approved`.
+
+## Refine and approve a brief (Phase 5)
+
+Choose **Build brief** after analysis. The editor starts with verbatim evidence for confirmed items. Open decisions and unchecked checklist entries say **To be confirmed**. Answer clarifying questions and choose **Refresh brief** to bring in their evidence. Refresh preserves saved edits whose evidence has stayed the same.
+
+Edit the wording of confirmed fields and choose **Save changes**. Use **Copy brief** or **Copy questions** for plain text. **Approve** reviews the saved version against the current client evidence and records a human decision. If validation flags unsupported wording, revise that field or clarify it with the client. Saving different wording after approval returns the brief to draft. Unresolved fields remain placeholders in both draft and approved exports.
+
+The Phase 5 endpoints are under `/sessions/SESSION_ID`:
+
+| Method and route | Behavior |
+| --- | --- |
+| `POST /brief/refine` | Build or refresh the saved brief and checklist |
+| `PATCH /brief` | Save `{"revision":"REVISION","values":{"ITEM_ID":"Edited wording"}}` |
+| `POST /brief/approve` | Approve the saved `{"revision":"REVISION"}` after evidence validation |
+| `GET /brief/export` | Export the saved brief and checklist |
+| `GET /questions/export` | Export open and deferred questions in priority order |
+
+Both exports accept `?format=text` (default) or `?format=markdown`. Use the revision returned by refine or save. A stale revision or blocked approval returns 409.
+
+To run the Chromium end-to-end test, start `LLM_PROVIDER=mock EVIDENCE_BACKEND=mock make dev` in one terminal. From the repository root in another terminal:
+
+```sh
+.venv/bin/python -m pip install playwright
+.venv/bin/python -m playwright install chromium
+.venv/bin/python scripts/phase5_e2e.py
+```
+
+Set `BRIEFREADY_CHROMIUM` to a local Chromium executable to use it instead of downloading Playwright's browser.
+
+## Plan execution (Phase 6)
+
+After approving a brief, select **Propose plan**. Each milestone includes an expected output and an acceptance check tied to the client’s exact wording. Confirmed deadlines and completion conditions are standalone checks. Use **Edit** to change an item’s wording style, then **Approve** or **Reject** each item.
+
+| Method and route under `/sessions/SESSION_ID` | Behavior |
+| --- | --- |
+| `POST /plan/propose` | Build or retrieve proposals for the current approved brief revision |
+| `POST /plan/milestones/ENTRY_ID` | Apply a milestone decision |
+| `POST /plan/criteria/ENTRY_ID` | Apply a criterion decision |
+
+Send `{"action":"approve","revision":"ENTRY_UPDATED_AT"}` for approval. Other actions are `reject` and `edit`. Edit also requires `"wording":"default"` or `"wording":"review"`; saving it returns the entry to proposed. Use the entry’s returned `updated_at`. An outdated decision or a brief that needs approval returns 409.
+
+The plan copies scope only when the approved field wording occurs verbatim in its client quotation. Restore the client’s wording if a paraphrased field is omitted. Dates come from those same passages. The final brief exports approved milestones and ends with the approved definition of done. A linked criterion requires both its own approval and its milestone’s approval. If the brief changes, propose a plan for the new approved revision.
+
+## Use optional research (Phase 7)
+
+Set `RESEARCH_ENABLED=true` in `.env` and restart the backend. Analyse a request, then choose **Find research suggestions**. The panel shows a curated checklist and public reference for the matching domain. Run research before **Generate questions** to use its curated wording for applicable open decisions. Existing questions retain their wording.
+
+The local library in `backend/data/kb/` covers web development, mobile apps, branding/design, data/ML, and content writing. Domain matching and NumPy ranking run locally. The stored result has source type `research`. Verified client quotations and answers supply evidence for the brief and plan.
+
+For optional live excerpts, install the extra and set `RESEARCH_WEB_ENABLED=true` alongside the main flag:
+
+```sh
+.venv/bin/python -m pip install -e './backend[research]'
+```
+
+The server fetches a fixed public reference URL for the chosen domain. Requests carry no client text, client identifiers, or search query. The fetcher requires allow-listed HTTPS, checks all resolved addresses, connects to a checked address with hostname-verified TLS, refuses redirects, and caps streamed HTML at 256 KiB. The panel renders a short plain-text excerpt. If a live page is inaccessible or exceeds the limits, curated suggestions remain available. The live excerpt is kept out of question generation.
+
+With research enabled, the API is `POST /sessions/SESSION_ID/research`. Both feature flags default to false. The existing capture, clarify, brief, and plan workflow works with both flags off.
+
+## Dictate or submit a translation (Phase 8)
+
+Typing and pasting work with voice disabled. You can enter a request in its original language and optionally supply an English translation. Verify the translation before starting analysis. The original request and verified translation are stored separately. Changing either text before capture clears translation verification. The analysis can interpret the translation, but an evidence quotation must match the original request exactly. The English mock can surface decisions from a translation. A multilingual provider is needed for semantic analysis in other languages.
+
+For local dictation, install the voice extra and prepare a multilingual Whisper model on the backend machine:
+
+```sh
+.venv/bin/python -m pip install -e './backend[voice]'
+.venv/bin/python -c 'from faster_whisper.utils import download_model; download_model("tiny")'
+VOICE_ENABLED=true make dev
+```
+
+The backend loads only local weights. Set `VOICE_MODEL` to a cached model name or a local model directory. Voice requires a browser with microphone recording support on localhost or HTTPS. Open **Dictate a request**, grant consent, and review the original transcript. Choose **Use reviewed transcript**, then correct the editable request before analysis. Only the original transcript and the final text are retained with the session. The backend processes audio in memory and limits uploads to 8 MiB and transcription to the first 60 seconds.
+
+To run the Chromium accessibility check, install Playwright and start the app in another terminal:
+
+```sh
+.venv/bin/python -m pip install playwright
+.venv/bin/python -m playwright install chromium
+.venv/bin/python scripts/phase8_a11y.py
+```
+
+The check uses axe across capture, clarification, brief editing, and planning. With voice enabled it also exercises consent and transcript review using a browser fake microphone and a mocked transcript. Set `BRIEFREADY_CHROMIUM` to use an existing Chromium executable.
 
 ## AI configuration
 
@@ -166,4 +266,46 @@ docs/DECISIONS.md  Foundation choices and limitations
 AGENTS.md          Phased working rules
 ```
 
-The frontend checks health on load and on request, with a five-second timeout. The endpoint reports basic database connectivity, not a full integrity check. This is development tooling, without authentication or production hosting. Later phases must be requested separately.
+The frontend checks health on load and on request, with a five-second timeout. The endpoint reports basic database connectivity, not a full integrity check. The health endpoint also reports the configured analysis provider to the workspace.
+
+
+## Local demo
+
+Run from a clean checkout with Python 3.11+ and Node.js 22.12+:
+
+```sh
+cp .env.example .env
+make install
+make test
+make lint
+make build
+make eval
+make dev
+```
+
+Open http://localhost:3000 and select **Try the example**. Analyse `Build a modern website quickly.`, generate questions, and answer the pages question with `Home, About and Contact.` Build and approve the brief. Propose a plan, approve a milestone and its acceptance check, then copy the brief. Open decisions stay visible and approved checks appear under **Definition of done**. This demo uses the mock providers and needs no keys or optional features.
+
+To seed a synthetic session for API demonstrations, run `make seed-demo`. The command prints its session path and writes to `work/demo.sqlite3`. Start the app with `DATABASE_PATH=work/demo.sqlite3 make dev` to use that seed from the API. The browser’s example button starts a separate session.
+
+## Walk through the evidence and handoff
+
+The example opens a short walkthrough. After analysis, **Brief readiness** counts confirmed findings and open decisions separately. Use **View source context** on a quoted item to highlight the exact passage in the original request or verified client answer. **Decision history** shows recent saved decisions, including changes to approvals.
+
+Reload the same tab to continue with saved questions, research, brief, and plan. The browser stores only the session ID in tab storage. Unsaved edits, microphone recordings, and open UI panels are temporary.
+
+Choose **Download brief** to save a Markdown handoff with its draft or approved status, unresolved decisions, and any approved plan entries. For a short live demo, approve a plan entry, reload the tab, then open the history and download the brief.
+
+## Deploy the demo
+
+The repository contains a [Render Blueprint](render.yaml) and [Vercel frontend configuration](frontend/vercel.json). The Render Blueprint provisions one paid backend instance and a persistent disk for SQLite. The local demo above is available without hosting.
+
+1. Connect the repository to a Vercel project and set its root directory to `frontend` and Node.js to 22.x. Note the project’s production HTTPS origin.
+2. Create a Render Blueprint from the repository. For `FRONTEND_ORIGIN`, enter the exact Vercel origin with no path or trailing slash. The blueprint stores SQLite under `/var/data`. Use `/health` to verify the API starts.
+3. In Vercel, set `VITE_API_BASE_URL` to the Render backend HTTPS origin. Rebuild the frontend when the URL changes.
+4. Open the deployed frontend and run the synthetic demo. Confirm that it shows a healthy backend and that a copied brief contains only approved plan entries.
+
+Only the public API origin belongs in Vercel variables. Provider secrets, if explicitly configured, belong on the backend. The sample Blueprint uses the mock provider. Its rate limits apply to a single backend process.
+
+## Contributing
+
+Read [AGENTS.md](AGENTS.md) and [the architecture](ARCHITECTURE.md). Run the test, lint, and build commands above before submitting changes. If a change affects evidence handling, add an annotated regression case and rerun [the evaluation](EVALUATION.md). Use synthetic client text in tests and never commit credentials, recordings, or session databases.

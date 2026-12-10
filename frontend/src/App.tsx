@@ -6,7 +6,7 @@ import Arrow from './components/Arrow';
 const faqs = [
   [
     'What does Confirmed mean?',
-    'The proposed item has an exact quotation in your request. It is still a proposal, not an approved commitment. A matching quotation alone does not prove the interpretation is correct.',
+    'The proposed item has an exact quotation from the request or a verified client answer. It is still a proposal, not an approved commitment. A matching quotation alone does not prove the interpretation is correct.',
   ],
   [
     'Does BriefReady fill in the gaps?',
@@ -18,11 +18,16 @@ const faqs = [
   ],
   [
     'Can I generate an approved brief yet?',
-    'Not yet. Capture and initial analysis are available. The clarification loop, editable briefs, and approved project plans are planned for later phases.',
+    'Yes. Build a draft while questions are open, review its evidence, and approve the confirmed fields when they are ready.',
   ],
 ];
 
 export default function App() {
+  const [processing, setProcessing] = useState<{
+    provider: string;
+    evidenceFallback: boolean;
+  } | null>(null);
+  const [voiceEnabled, setVoiceEnabled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [exampleVersion, setExampleVersion] = useState(0);
   return (
@@ -32,7 +37,7 @@ export default function App() {
       </a>
       <header className="nav">
         <div className="wrap nav-inner">
-          <a className="brand" href="#top" aria-label="BriefReady home">
+          <a className="brand" href="#top">
             <span className="brand-mark" aria-hidden="true">
               b.
             </span>
@@ -223,7 +228,11 @@ export default function App() {
               </div>
               <span className="tag">HUMAN REVIEW REQUIRED</span>
             </div>
-            <Workspace exampleVersion={exampleVersion} />
+            <Workspace
+              exampleVersion={exampleVersion}
+              voiceEnabled={voiceEnabled}
+              processing={processing}
+            />
           </div>
         </section>
         <section className="faq wrap" id="faq">
@@ -260,7 +269,10 @@ export default function App() {
             <p>The AI proposes. People decide.</p>
             <a href="#workspace">Back to workspace ↑</a>
           </div>
-          <HealthStatus />
+          <HealthStatus
+            onVoiceEnabled={setVoiceEnabled}
+            onProcessing={setProcessing}
+          />
           <div className="footer-bottom mono">
             <span>BUILT FOR THE CONVERSATION BEFORE THE PROJECT.</span>
             <span>CAPTURE / ANALYSE / REVIEW</span>

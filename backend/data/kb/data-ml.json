@@ -1,0 +1,31 @@
+{
+  "id": "data-ml",
+  "name": "Data and ML",
+  "terms": [
+    "machine learning",
+    "data analysis",
+    "data science",
+    "ml model",
+    "dataset",
+    "dashboard"
+  ],
+  "publisher": "Google for Developers",
+  "url": "https://developers.google.com/machine-learning/problem-framing",
+  "topics": [
+    {
+      "item_label": "project scope",
+      "title": "Data and outcome",
+      "question": "What outcome should the work produce, and which data is available?"
+    },
+    {
+      "item_label": "definition of done",
+      "title": "Evaluation",
+      "question": "What baseline, metric, and evaluation data should define success?"
+    },
+    {
+      "item_label": "content owner",
+      "title": "Data ownership",
+      "question": "Who can provide the dataset and approve how it is used?"
+    }
+  ]
+}

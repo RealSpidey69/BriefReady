@@ -9,7 +9,7 @@ dev:
 	bash scripts/dev.sh
 
 backend:
-	.venv/bin/uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8004 --reload
+	.venv/bin/uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8004 --no-access-log --reload
 
 frontend:
 	cd frontend && npm run dev
@@ -30,3 +30,10 @@ format:
 
 build:
 	cd frontend && npm run build
+
+.PHONY: eval seed-demo
+eval:
+	.venv/bin/python backend/eval/run.py
+
+seed-demo:
+	.venv/bin/python backend/eval/seed.py

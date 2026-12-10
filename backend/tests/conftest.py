@@ -1,5 +1,6 @@
 import httpx
 import pytest
+import requests
 
 
 @pytest.fixture(autouse=True)
@@ -12,9 +13,13 @@ def offline_providers(monkeypatch):
     monkeypatch.setenv("ANALYSIS_MAX_CHARS", "20000")
     monkeypatch.setenv("EVIDENCE_BACKEND", "mock")
     monkeypatch.setenv("EVIDENCE_LLM_FALLBACK", "false")
+    monkeypatch.setenv("RESEARCH_ENABLED", "false")
+    monkeypatch.setenv("VOICE_ENABLED", "false")
+    monkeypatch.setenv("RESEARCH_WEB_ENABLED", "false")
     monkeypatch.setenv("EVIDENCE_THRESHOLD", "0.90")
 
     def deny_network(*args, **kwargs):
         raise AssertionError("Real HTTP requests are forbidden in tests")
 
     monkeypatch.setattr(httpx.HTTPTransport, "handle_request", deny_network)
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", deny_network)

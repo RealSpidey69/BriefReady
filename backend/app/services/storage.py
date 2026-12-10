@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import hashlib
 import sqlite3
 from contextlib import contextmanager
@@ -38,7 +40,7 @@ class Storage:
         self.path = path
 
     def verify_response(self, source_id: str, *, actor: str) -> SourceDocument:
-        """Explicit internal human verification; no response workflow is added yet."""
+        """Record explicit human verification of a client response."""
         if not actor.strip() or actor == "system":
             raise ValueError("Human actor required")
         with self.transaction() as connection:
@@ -51,54 +53,57 @@ class Storage:
 
     def evidence_snapshot(self, session_id: str):
         with self.transaction() as connection:
-            self._get(connection, Session, session_id)
-            records = {}
-            digest = hashlib.sha256()
-            for model in (Item, SourceDocument, AuditEvent):
-                rows = connection.execute(
-                    f"SELECT data FROM {TABLES[model]} "
-                    "WHERE session_id = ? ORDER BY id",
-                    (session_id,),
-                ).fetchall()
-                records[model] = [model.model_validate_json(row[0]) for row in rows]
-                for row in rows:
-                    digest.update(row[0].encode())
-            events = records[AuditEvent]
-            verified = {
-                event.entity_id
-                for event in events
-                if event.entity_type == "SourceDocument"
-                and event.action == "source_verified"
+            return self._evidence_snapshot(connection, session_id)
+
+    def _evidence_snapshot(self, connection, session_id: str):
+        self._get(connection, Session, session_id)
+        records = {}
+        digest = hashlib.sha256()
+        for model in (Item, SourceDocument, AuditEvent):
+            rows = connection.execute(
+                f"SELECT data FROM {TABLES[model]} WHERE session_id = ? ORDER BY id",
+                (session_id,),
+            ).fetchall()
+            records[model] = [model.model_validate_json(row[0]) for row in rows]
+            for row in rows:
+                digest.update(row[0].encode())
+        events = records[AuditEvent]
+        verified = {
+            event.entity_id
+            for event in events
+            if event.entity_type == "SourceDocument"
+            and event.action == "source_verified"
+            and event.actor != "system"
+        }
+        sources = [
+            EvidenceSource(
+                document=source,
+                verified=(
+                    source.source_type == SourceType.CLIENT_REQUEST
+                    or source.id in verified
+                ),
+            )
+            for source in records[SourceDocument]
+        ]
+        approvals = {
+            item.id
+            for item in records[Item]
+            if any(
+                event.entity_type == "Item"
+                and event.entity_id == item.id
+                and event.action == "approved"
                 and event.actor != "system"
-            }
-            sources = [
-                EvidenceSource(
-                    document=source,
-                    verified=(
-                        source.source_type == SourceType.CLIENT_REQUEST
-                        or source.id in verified
-                    ),
-                )
-                for source in records[SourceDocument]
-            ]
-            approvals = {
-                item.id
-                for item in records[Item]
-                if any(
-                    event.entity_type == "Item"
-                    and event.entity_id == item.id
-                    and event.action == "approved"
-                    and event.actor != "system"
-                    and event.created_at >= item.updated_at
-                    for event in events
-                )
-            }
-            return records[Item], sources, approvals, digest.hexdigest()
+                and event.created_at >= item.updated_at
+                for event in events
+            )
+        }
+        return records[Item], sources, approvals, digest.hexdigest()
 
     @contextmanager
     def transaction(self):
         connection = sqlite3.connect(self.path)
         connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("PRAGMA secure_delete = ON")
         try:
             connection.execute("BEGIN IMMEDIATE")
             yield connection
@@ -129,11 +134,14 @@ class Storage:
             raise ValueError("Use get_session for a session")
         with self.transaction() as connection:
             self._get(connection, Session, session_id)
-            rows = connection.execute(
-                f"SELECT data FROM {TABLES[model]} WHERE session_id = ? ORDER BY rowid",
-                (session_id,),
-            ).fetchall()
-            return [model.model_validate_json(row[0]) for row in rows]
+            return self._list(connection, model, session_id)
+
+    def _list(self, connection, model: type[R], session_id: str) -> list[R]:
+        rows = connection.execute(
+            f"SELECT data FROM {TABLES[model]} WHERE session_id = ? ORDER BY rowid",
+            (session_id,),
+        ).fetchall()
+        return [model.model_validate_json(row[0]) for row in rows]
 
     def _write(self, connection, record: R, *, insert: bool) -> R:
         # Revalidate even model_copy/model_construct records passed by callers.
@@ -211,7 +219,15 @@ class Storage:
     def create_session(self, request: SessionCreate) -> SessionDetail:
         request = SessionCreate.model_validate(request.model_dump())
         with self.transaction() as connection:
-            session = self._write(connection, Session(title=request.title), insert=True)
+            session = self._write(
+                connection,
+                Session(
+                    title=request.title,
+                    transcript=request.transcript,
+                    translation=request.translation,
+                ),
+                insert=True,
+            )
             source = self._write(
                 connection,
                 SourceDocument(
@@ -226,16 +242,19 @@ class Storage:
 
     def get_session(self, session_id: str) -> SessionDetail:
         with self.transaction() as connection:
-            session = self._get(connection, Session, session_id)
-            row = connection.execute(
-                "SELECT data FROM source_documents WHERE session_id = ? "
-                "AND json_extract(data, '$.source_type') = 'client_request'",
-                (session_id,),
-            ).fetchone()
-            return SessionDetail(
-                session=session,
-                original_request=SourceDocument.model_validate_json(row[0]),
-            )
+            return self._session_detail(connection, session_id)
+
+    def _session_detail(self, connection, session_id: str) -> SessionDetail:
+        session = self._get(connection, Session, session_id)
+        row = connection.execute(
+            "SELECT data FROM source_documents WHERE session_id = ? "
+            "AND json_extract(data, '$.source_type') = 'client_request'",
+            (session_id,),
+        ).fetchone()
+        return SessionDetail(
+            session=session,
+            original_request=SourceDocument.model_validate_json(row[0]),
+        )
 
     def create(self, record: R) -> R:
         if isinstance(record, Session) or (
@@ -268,6 +287,8 @@ class Storage:
             "created_at",
             "updated_at",
             "approval_status",
+            "transcript",
+            "translation",
             "brief_id",
             "milestone_id",
             "question_id",
@@ -282,6 +303,7 @@ class Storage:
             if model is Item:
                 data.update(
                     quote_valid=None,
+                    clarification_claim=None,
                     needs_review=True,
                     review_reasons=["item_edited_requires_revalidation"],
                 )
