@@ -20,7 +20,8 @@ def main():
             expect(readiness.get_by_text("Open decisions")).to_be_visible()
             clarification = page.get_by_role("region", name="Ask the client first")
             question = clarification.get_by_role("listitem").filter(
-                has_text="Which pages do you need"
+                has_text="Which pages do you need",
+                has=page.get_by_role("textbox", name="Client’s answer"),
             )
             question.get_by_label("Client’s answer").fill("🌍 Home, About and Contact.")
             question.get_by_role("button", name="Accept answer").click()

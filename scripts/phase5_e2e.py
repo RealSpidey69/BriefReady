@@ -26,7 +26,8 @@ def main() -> None:
             assert "1. Which pages" in page.evaluate("navigator.clipboard.readText()")
 
             question = page.get_by_role("listitem").filter(
-                has_text="Which pages do you need on day one?"
+                has_text="Which pages do you need on day one?",
+                has=page.get_by_role("textbox", name="Client’s answer"),
             )
             question.get_by_label("Client’s answer").fill("Home, About and Contact.")
             question.get_by_role("button", name="Accept answer").click()
