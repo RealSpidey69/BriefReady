@@ -141,7 +141,7 @@ export default function App() {
                 {[
                   ['✓', 'Website', '“website”', 'Confirmed'],
                   ['?', 'Visual style', '“modern”', 'Unclear'],
-                  ['–', 'Page list', 'No source evidence', 'Missing'],
+                  ['–', 'Page list', 'Not stated yet', 'Missing'],
                 ].map(([symbol, label, quote, status]) => (
                   <div className="sample-row" key={label}>
                     <span className="status-symbol" aria-hidden="true">

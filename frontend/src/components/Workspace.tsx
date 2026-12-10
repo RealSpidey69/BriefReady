@@ -23,6 +23,7 @@ type Item = {
   end: number | null;
   needs_review: boolean;
   source_document_id?: string | null;
+  source_type?: string;
 };
 const PROVIDER_NAMES: Record<string, string> = {
   openai: 'OpenAI',
@@ -68,6 +69,48 @@ type EvidenceCheck = {
   entailment_backend: string;
 };
 const example = 'Build a modern website quickly.';
+
+// Plain-language meanings for the server's review reason codes.
+const REASONS: Record<string, string> = {
+  human_approval_required:
+    'Not approved yet. Approve it when you build the brief.',
+  support_not_entailed: 'The client’s words don’t clearly say this.',
+  conflicting_client_evidence: 'Another client message seems to disagree.',
+  quotation_not_found: 'The quote isn’t in the client’s words.',
+  missing_evidence: 'No client words support this yet.',
+  vague_wording: 'The wording is vague. Ask the client to be specific.',
+  possible_prompt_injection:
+    'The text contains instructions aimed at the AI. Check it yourself.',
+  decision_unresolved: 'This decision is still open.',
+  source_offsets_mismatch: 'The quote no longer matches the source.',
+  diagnostic_below_threshold: 'The evidence check score is too low.',
+};
+
+function plainReasons(reasons: string[]) {
+  // A low score only because nobody approved yet is not a separate problem.
+  const shown = reasons.includes('human_approval_required')
+    ? reasons.filter((reason) => reason !== 'diagnostic_below_threshold')
+    : reasons;
+  return shown.map((reason) => REASONS[reason] ?? reason.replaceAll('_', ' '));
+}
+
+function checkHeadline(check: EvidenceCheck) {
+  if (check.status === 'pass') return 'Supported by the client’s words';
+  const onlyApproval = check.reasons.every(
+    (reason) =>
+      reason === 'human_approval_required' ||
+      reason === 'diagnostic_below_threshold',
+  );
+  return onlyApproval && check.reasons.includes('human_approval_required')
+    ? 'Supported, waiting for your approval'
+    : 'Needs a closer look';
+}
+
+function nextStep(item: Item) {
+  if (item.classification === 'Missing') return 'Ask the client';
+  if (item.classification === 'Unclear') return 'Ask the client to be specific';
+  return item.needs_review ? 'Check this before approving' : null;
+}
 
 async function request<T>(
   url: string,
@@ -573,25 +616,44 @@ export default function Workspace({
               </button>
             )}
           </div>
-          {demo && (
-            <details className="capture-option" open>
-              <summary>Demo walkthrough</summary>
-              <ol>
-                <li>
-                  Analyse the example to see which decisions need a client
-                  answer.
-                </li>
-                <li>
-                  Generate questions. Answer the pages question with “Home,
-                  About and Contact.”
-                </li>
-                <li>
-                  Build and approve the brief. Propose a plan, approve an entry,
-                  then download the brief.
-                </li>
-              </ol>
-            </details>
-          )}
+          {(demo || sessionId) &&
+            (text.trim() === example ? (
+              <details className="capture-option" open>
+                <summary>Demo walkthrough</summary>
+                <ol>
+                  <li>
+                    Analyse the example to see which decisions need a client
+                    answer.
+                  </li>
+                  <li>
+                    Generate questions. Answer the pages question with “Home,
+                    About and Contact.”
+                  </li>
+                  <li>
+                    Build and approve the brief. Propose a plan, approve an
+                    entry, then download the brief.
+                  </li>
+                </ol>
+              </details>
+            ) : (
+              <details className="capture-option">
+                <summary>What to do next</summary>
+                <ol>
+                  <li>
+                    Check the findings. Confirmed items quote the client;
+                    Unclear and Missing ones still need an answer.
+                  </li>
+                  <li>
+                    Generate questions, send them to the client with Copy
+                    questions, and type in their answers.
+                  </li>
+                  <li>
+                    Build and approve the brief, propose a plan, approve its
+                    steps, then download the brief.
+                  </li>
+                </ol>
+              </details>
+            ))}
           {sessionId && (
             <p className="fine">
               The original is locked. Delete this session to begin a new
@@ -693,9 +755,19 @@ export default function Workspace({
                         : 'Validate evidence'}
                     </button>
                     <p className="result-note">
-                      V = Q × H × P(E). Illustrative diagnostic, not a validated
-                      probability. Validation does not approve items.
+                      Checks each finding against the client’s exact words. It
+                      is a guide, not a guarantee, and it never approves
+                      anything.
                     </p>
+                    <details className="technical-details">
+                      <summary>How the check works</summary>
+                      <p>
+                        V = Q × H × P(E). Q: the quote is found word for word.
+                        H: a person approved it. P(E): how strongly the client’s
+                        words support it. Illustrative diagnostic, not a
+                        validated probability.
+                      </p>
+                    </details>
                   </div>
                   <div className="results">
                     {visible.map((item) => (
@@ -712,12 +784,14 @@ export default function Workspace({
                           <blockquote dir="auto">
                             “{item.quotation}”
                             <cite className="mono">
-                              SOURCE CHARACTERS {item.start}–{item.end}
+                              {item.source_type === 'client_response'
+                                ? 'FROM THE CLIENT’S ANSWER'
+                                : 'FROM THE CLIENT’S REQUEST'}
                             </cite>
                           </blockquote>
                         ) : (
                           <p className="no-evidence">
-                            No source evidence. To be confirmed.
+                            The client hasn’t said. To be confirmed.
                           </p>
                         )}
                         {sessionId &&
@@ -734,9 +808,7 @@ export default function Workspace({
                               quotation={item.quotation}
                             />
                           )}
-                        {item.needs_review && (
-                          <small>Human review needed</small>
-                        )}
+                        {nextStep(item) && <small>{nextStep(item)}</small>}
                         {validation
                           ?.filter((check) => check.item_id === item.id)
                           .map((check) => (
@@ -745,26 +817,23 @@ export default function Workspace({
                               key={check.item_id}
                             >
                               <p>
-                                <strong>
-                                  {check.status === 'pass'
-                                    ? 'Validation passed'
-                                    : 'Needs review'}
-                                </strong>{' '}
-                                · Diagnostic {check.score.toFixed(2)} /
-                                threshold {check.threshold.toFixed(2)}
-                              </p>
-                              <p>
-                                Q {check.q} · H {check.h} · P(E){' '}
-                                {check.p_entailment.toFixed(2)} ·{' '}
-                                {check.entailment_backend}
+                                <strong>{checkHeadline(check)}</strong>
                               </p>
                               <ul>
-                                {check.reasons.map((reason) => (
-                                  <li key={reason}>
-                                    {reason.replaceAll('_', ' ')}
-                                  </li>
+                                {plainReasons(check.reasons).map((reason) => (
+                                  <li key={reason}>{reason}</li>
                                 ))}
                               </ul>
+                              <details className="technical-details">
+                                <summary>Technical details</summary>
+                                <p>
+                                  Diagnostic {check.score.toFixed(2)} /
+                                  threshold {check.threshold.toFixed(2)} · Q{' '}
+                                  {check.q} · H {check.h} · P(E){' '}
+                                  {check.p_entailment.toFixed(2)} ·{' '}
+                                  {check.entailment_backend}
+                                </p>
+                              </details>
                             </div>
                           ))}
                       </article>

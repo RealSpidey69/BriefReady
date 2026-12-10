@@ -20,6 +20,20 @@ from app.services.plan import DEADLINE_LABELS, Planner
 from app.services.storage import NotFoundError, Storage
 
 PENDING = "To be confirmed"
+WHY = {
+    "conflicting_client_evidence": "another client message seems to disagree.",
+    "support_not_entailed": "the client's words don't clearly say this.",
+    "quotation_not_found": "the quote isn't in the client's words.",
+    "source_offsets_mismatch": "the quote no longer matches the source.",
+}
+
+
+def _why(reasons: list[str]) -> str:
+    """The first plain-language reason an approval check failed."""
+    return next(
+        (WHY[reason] for reason in reasons if reason in WHY),
+        "the evidence check did not pass.",
+    )
 
 
 class BriefConflict(ValueError):
@@ -254,8 +268,10 @@ class BriefService:
                 )
                 if check.status != "pass":
                     raise BriefConflict(
-                        f"Evidence needs review for {field.label}. "
-                        f"{', '.join(check.reasons)}."
+                        f"Can't approve “{field.label}” yet: "
+                        f"{_why(check.reasons)} Edit the wording to match what "
+                        f"the client said, or ask the client. "
+                        f"(Codes: {', '.join(check.reasons)}.)"
                     )
 
         with self.storage.transaction() as connection:

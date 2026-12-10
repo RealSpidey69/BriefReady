@@ -116,3 +116,9 @@
 - Name each plan step from a fixed template around its item label ("Create the online store", "Add payment method") and group steps into ordered phases: client inputs, design, build. Phase, position and owner are optional presentation fields on the existing milestone record, so older rows still load. Dates, amounts and scope still come only from the client's quotation.
 - Mark a content or asset step as the client's when the client's own answer speaks in the first person ("I will send the photos"). Treat budgets like deadlines and the definition of done: a check on the whole project, not a work step.
 - Make the exported brief a handoff: a confirmed/open count, unedited values shown as quotes, open decisions with the question to ask, the target date in the client's words, and approved steps numbered by phase. An approved brief can still have open decisions; the count makes that visible instead of hiding it.
+
+## Post-showcase: Windows setup and plain-language UI
+
+- Support Windows with `scripts/setup.ps1` and `scripts/dev.ps1` instead of requiring Make and Bash. The Makefile picks `.venv/Scripts` and `python` on Windows. Give the oversized pytest parameter a short ID so test names fit the Windows environment-variable limit.
+- Show plain-language labels in the workspace ("Supported, waiting for your approval", "Ask the client to be specific") and keep the score formula and Q/H/P(E) numbers behind "How the check works" and "Technical details". Reason codes map to sentences; unknown codes still appear. A low score caused only by missing approval is not shown as a second problem. Brief-approval errors give a plain reason and keep the codes in brackets.
+- Show the example walkthrough only while the example request is in the box; other requests get a short "What to do next" guide.
