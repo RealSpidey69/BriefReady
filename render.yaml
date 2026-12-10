@@ -2,6 +2,7 @@
 # the SQLite file lives on the instance's temporary storage and is wiped when
 # the service restarts, redeploys, or wakes after 15 idle minutes. That suits a
 # synthetic demo; do not use it for real client data.
+# Python comes from .python-version (3.12, latest patch chosen by Render).
 services:
   - type: web
     name: briefready-api
@@ -11,8 +12,6 @@ services:
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port "$PORT" --no-access-log --no-proxy-headers
     healthCheckPath: /health
     envVars:
-      - key: PYTHON_VERSION
-        value: 3.12.14
       - key: DATABASE_PATH
         value: /tmp/briefready.sqlite3
       - key: FRONTEND_ORIGIN
