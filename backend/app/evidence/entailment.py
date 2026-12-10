@@ -45,6 +45,24 @@ class MockEntailment:
             "not",
             "no",
             "do",
+            # Function words: sharing one of these does not make two clauses
+            # about the same thing, so they must not trigger a contradiction.
+            "with",
+            "and",
+            "or",
+            "for",
+            "in",
+            "at",
+            "from",
+            "our",
+            "my",
+            "your",
+            "it",
+            "this",
+            "that",
+            "can",
+            "should",
+            "will",
         }
 
         def tokens(text):

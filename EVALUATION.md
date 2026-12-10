@@ -10,7 +10,7 @@ The [single prompt](backend/eval/single-prompt.txt) asks for classifications, qu
 | --- | ---: | ---: |
 | Exact quotations among displayed quotations | 13/15 (86.7%) | 13/13 (100%) |
 | Correct classification among emitted items | 14/19 (73.7%) | 14/19 (73.7%) |
-| Unsupported commitments among approved or baseline-final entries | 5/12 | 0/2 |
+| Unsupported commitments among approved or baseline-final entries | 5/12 | 0/3 |
 | Question usefulness proxy, precision | 4/5 (80%) | 6/11 (54.5%) |
 | Question usefulness proxy, recall | 4/8 (50%) | 6/8 (75%) |
 | Golden brief copy, edit, and approval reset | Unavailable in the single-call baseline | Passed |

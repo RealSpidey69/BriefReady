@@ -157,8 +157,20 @@ def test_pipeline_gates_on_q_h_and_never_uses_similarity_as_proof():
     fabricated = item(entry.document, quote="ecommerce")
     result = pipeline().validate(fabricated, [entry], human_approved=True)
     assert result.q == 0 and not result.candidates and not result.checked_source_ids
-    wrong_meaning = item(entry.document, label="Payment processing")
-    result = pipeline().validate(wrong_meaning, [entry], human_approved=True)
+    # The label is a category heading; the claim checked is the client's exact
+    # words, so a category name absent from the text does not block approval.
+    paying = source("Customers pay with UPI.")
+    categorised = item(paying.document, label="Payment method", quote="pay with UPI")
+    result = pipeline().validate(categorised, [paying], human_approved=True)
+    assert result.status == "pass"
+    # Negation in the quoted clause still blocks the claim.
+    refused = source("Do not build a website.")
+    result = pipeline().validate(item(refused.document), [refused], human_approved=True)
+    assert result.q == 1 and result.status == "needs_review"
+    # An explicit claim (for example edited brief wording) is still checked.
+    result = pipeline().validate(
+        candidate, [entry], human_approved=True, claim="Payment processing"
+    )
     assert result.q == 1 and result.status == "needs_review"
     assert "support_not_entailed" in result.reasons
     assert candidate.approval_status == "approved"  # Validation does not mutate.

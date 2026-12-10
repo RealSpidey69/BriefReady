@@ -244,6 +244,25 @@ def test_analysis_with_offline_mock_returns_more_than_the_scope(tmp_path):
     assert result.prompt_version == "analyse-v2"
 
 
+def test_unrelated_negated_clause_does_not_block_a_stated_feature(tmp_path):
+    text = "We don't want to deal with card fees. Customers pay with UPI."
+    path = tmp_path / "negation.sqlite3"
+    initialize_database(path)
+    with TestClient(
+        create_app(Settings(database_path=path, _env_file=None), MockProvider())
+    ) as client:
+        sid = client.post("/sessions", json={"original_request": text}).json()[
+            "session"
+        ]["id"]
+        base = f"/sessions/{sid}"
+        client.post(f"{base}/analyse")
+        brief = client.post(f"{base}/brief/refine").json()
+        approved = client.post(
+            f"{base}/brief/approve", json={"revision": brief["revision"]}
+        )
+        assert approved.status_code == 200, approved.text
+
+
 def test_offline_mock_keeps_quotes_to_one_clause():
     text = (
         "We are thinking about maybe a website, not sure, we have photos and "

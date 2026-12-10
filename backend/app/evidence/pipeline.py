@@ -51,12 +51,14 @@ class EvidencePipeline:
             ):
                 reasons.append("source_offsets_mismatch")
         if q and not reasons:
-            # A verified response asserts the submitted answer. Its item label
-            # names the decision category and may not occur in the answer.
+            # The label only names a category ("Payment method") and rarely
+            # occurs in the client's words, so check what the client said: the
+            # submitted answer for a response, the exact quotation otherwise.
+            # Clause checks still catch negation and conflicting numbers.
             claim = claim or (
                 item.clarification_claim or item.label
                 if source.source_type == SourceType.CLIENT_RESPONSE
-                else item.label
+                else item.quotation or item.label
             )
             # Q precedes retrieval. No retrieved candidate can repair failed Q.
             try:
