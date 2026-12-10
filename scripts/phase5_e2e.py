@@ -21,7 +21,6 @@ def main() -> None:
             )
             page.get_by_role("button", name="Analyse request").click()
 
-            page.get_by_role("button", name="Generate questions").click()
             page.get_by_role("button", name="Copy questions").click()
             expect(page.get_by_text("Questions copied.")).to_be_visible()
             assert "1. Which pages" in page.evaluate("navigator.clipboard.readText()")
@@ -33,7 +32,7 @@ def main() -> None:
             question.get_by_role("button", name="Accept answer").click()
             expect(question).to_have_count(0)
 
-            page.get_by_role("button", name="Build brief").click()
+            page.get_by_role("button", name="Refresh brief").click()
             editor = page.get_by_role("region", name="Project brief")
             expect(editor.get_by_role("status")).to_have_text("DRAFT - not approved")
             expect(editor.get_by_label("Pages")).to_have_value(

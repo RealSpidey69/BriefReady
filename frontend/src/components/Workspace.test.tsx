@@ -211,8 +211,8 @@ describe('analysis workspace', () => {
     await screen.findByText('Your initial analysis');
     expect(fetcher.mock.calls.map((call) => call[0])).toEqual([
       '/sessions',
-      '/sessions/s1/analyse',
-      '/sessions/s1/analyse',
+      '/sessions/s1/analyse/review',
+      '/sessions/s1/analyse/review',
     ]);
   });
 

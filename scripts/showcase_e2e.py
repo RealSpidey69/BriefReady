@@ -18,7 +18,6 @@ def main():
         try:
             readiness = page.get_by_role("region", name="Brief readiness")
             expect(readiness.get_by_text("Open decisions")).to_be_visible()
-            page.get_by_role("button", name="Generate questions").click()
             clarification = page.get_by_role("region", name="Ask the client first")
             question = clarification.get_by_role("listitem").filter(
                 has_text="Which pages do you need"
@@ -33,7 +32,7 @@ def main():
             expect(pages.locator("mark")).to_have_text("🌍 Home, About and Contact.")
             expect(pages.get_by_text("Verified client answer")).to_be_visible()
 
-            page.get_by_role("button", name="Build brief").click()
+            page.get_by_role("button", name="Refresh brief").click()
             page.get_by_role("button", name="Approve", exact=True).click()
             page.get_by_role("button", name="Propose plan").click()
             plan = page.get_by_role("region", name="Execution plan")

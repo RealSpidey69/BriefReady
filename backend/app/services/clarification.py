@@ -6,6 +6,7 @@ from app.schemas.clarification import (
     ClarificationResult,
     ClarificationState,
     DraftPreview,
+    QuestionEdit,
     QuestionResponse,
 )
 from app.schemas.domain import (
@@ -137,6 +138,16 @@ class Clarifier:
                 answer.question_id
                 for answer in self.storage._list(connection, Answer, session_id)
             }
+            reworded = (
+                {
+                    event.entity_id
+                    for event in self.storage._list(connection, AuditEvent, session_id)
+                    if event.entity_type == "Question"
+                    and event.action == "question_reworded"
+                }
+                if hints
+                else set()
+            )
             by_id = {item.id: item for item in state.items}
             # Research run after questions were generated: give still-untouched
             # questions the curated wording instead of the built-in default.
@@ -148,6 +159,7 @@ class Clarifier:
                     or hint is None
                     or question.status != "open"
                     or question.id in answered
+                    or question.id in reworded
                     or question.text != question_for(item)[1]
                     or question.text == question_for(item, hint)[1]
                 ):
@@ -421,6 +433,33 @@ class Clarifier:
                 ),
                 insert=True,
             )
+
+    def edit_question(
+        self, session_id: str, question_id: str, edit: QuestionEdit
+    ) -> ClarificationState:
+        with self.storage.transaction() as connection:
+            question = self.storage._get(connection, Question, question_id)
+            if question.session_id != session_id:
+                raise NotFoundError("Question not found")
+            state = self._state(connection, session_id)
+            if question.id not in {entry.id for entry in state.questions}:
+                raise ClarificationConflict(
+                    "Only open or deferred questions can be edited."
+                )
+            text = edit.text.strip()
+            if question.text == text:
+                return state
+            if question.text != edit.previous_text:
+                raise ClarificationConflict(
+                    "The question changed. Refresh questions and retry."
+                )
+            updated = self.storage._write(
+                connection,
+                question.model_copy(update={"text": text, "updated_at": now()}),
+                insert=False,
+            )
+            self.storage._audit(connection, updated, "question_reworded", "user")
+            return self._state(connection, session_id)
 
     def export(self, session_id: str, *, markdown: bool) -> str:
         with self.storage.transaction() as connection:

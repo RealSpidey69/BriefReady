@@ -81,12 +81,10 @@ def main():
             ).check()
             page.get_by_role("button", name="Analyse request").focus()
             page.keyboard.press("Enter")
-            page.get_by_role("button", name="Generate questions").click()
             expect(
                 page.get_by_role("heading", name="Ask the client first")
             ).to_be_visible()
             audit(page, "analysis and clarification")
-            page.get_by_role("button", name="Build brief").click()
             expect(page.get_by_text("DRAFT - not approved", exact=True)).to_be_visible()
             audit(page, "editable brief")
             page.get_by_role("button", name="Approve", exact=True).click()

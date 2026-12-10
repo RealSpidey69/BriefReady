@@ -38,6 +38,8 @@ type Analysis = {
   items: Item[];
   status: string;
   review_reasons: string[];
+  clarification?: ClarificationState | null;
+  brief?: Brief | null;
 };
 type Snapshot = {
   capture: {
@@ -281,9 +283,12 @@ export default function Workspace({
         setSessionId(id);
         saveSession(id);
       }
-      const analysis = await request<Analysis>(`/sessions/${id}/analyse`, {
-        method: 'POST',
-      });
+      const analysis = await request<Analysis>(
+        `/sessions/${id}/analyse/review`,
+        {
+          method: 'POST',
+        },
+      );
       if (
         !Array.isArray(analysis.items) ||
         typeof analysis.provider !== 'string'
@@ -292,6 +297,14 @@ export default function Workspace({
           'The server returned an unexpected result. Please retry.',
         );
       setResult(analysis);
+      if (analysis.clarification) {
+        setQuestions(analysis.clarification.questions);
+        setAnswered(analysis.clarification.answered ?? []);
+      }
+      if (analysis.brief) {
+        setInitialBrief(analysis.brief);
+        setBriefStatus(analysis.brief.status);
+      }
       setFilter('All');
     } catch (e) {
       setError(
@@ -386,6 +399,33 @@ export default function Workspace({
           ? 'The draft could not load. Please try again.'
           : 'Questions could not load. Please try again.',
       );
+    } finally {
+      setClarifying(false);
+    }
+  }
+
+  async function editQuestion(question: Question, text: string) {
+    if (!sessionId) return false;
+    setClarifying(true);
+    setError('');
+    try {
+      const state = await request<ClarificationState>(
+        `/sessions/${sessionId}/questions/${question.id}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text, previous_text: question.text }),
+        },
+      );
+      setQuestions(state.questions);
+      return true;
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : 'Could not save the question. Try again.',
+      );
+      return false;
     } finally {
       setClarifying(false);
     }
@@ -906,6 +946,17 @@ export default function Workspace({
               </div>
             </dl>
           </section>
+          <BriefEditor
+            sessionId={sessionId}
+            evidenceVersion={evidenceVersion}
+            blocked={
+              busy || validating || clarifying || editingBrief || researching
+            }
+            onBusy={setEditingBrief}
+            onStatus={setBriefStatus}
+            initialBrief={initialBrief}
+            initialPlan={initialPlan}
+          />
           {researchEnabled && (
             <ResearchPanel
               sessionId={sessionId}
@@ -929,17 +980,7 @@ export default function Workspace({
             generate={() => clarify('generate')}
             preview={() => clarify('draft')}
             respond={respond}
-          />
-          <BriefEditor
-            sessionId={sessionId}
-            evidenceVersion={evidenceVersion}
-            blocked={
-              busy || validating || clarifying || editingBrief || researching
-            }
-            onBusy={setEditingBrief}
-            onStatus={setBriefStatus}
-            initialBrief={initialBrief}
-            initialPlan={initialPlan}
+            editQuestion={editQuestion}
           />
           <ActivityTimeline sessionId={sessionId} />
         </div>

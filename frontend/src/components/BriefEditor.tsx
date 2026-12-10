@@ -164,6 +164,23 @@ export default function BriefEditor({
       </button>
       {brief && (
         <>
+          <div className="clarification-actions">
+            <button
+              className="button ghost small"
+              disabled={blocked || dirty || stale}
+              onClick={() => void copyBrief()}
+            >
+              Copy brief
+            </button>
+            <button
+              type="button"
+              className="button ghost small"
+              disabled={blocked || dirty || stale}
+              onClick={() => void downloadBrief()}
+            >
+              Download brief
+            </button>
+          </div>
           <div className="brief-fields">
             {brief.fields.map((field) => (
               <div className="brief-field" key={field.item_id}>
@@ -233,21 +250,6 @@ export default function BriefEditor({
                 Discard changes
               </button>
             )}
-            <button
-              className="button ghost small"
-              disabled={blocked || dirty || stale}
-              onClick={() => void copyBrief()}
-            >
-              Copy brief
-            </button>
-            <button
-              type="button"
-              className="button ghost small"
-              disabled={blocked || dirty || stale}
-              onClick={() => void downloadBrief()}
-            >
-              Download brief
-            </button>
             <button
               className="button small"
               disabled={
