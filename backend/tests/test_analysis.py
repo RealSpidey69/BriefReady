@@ -151,6 +151,9 @@ def test_schema_retry_once_then_success(storage):
         proposal(start=99),
         "x" * 200001,
     ],
+    # Short IDs: the oversized case would otherwise become a test name longer
+    # than Windows allows in an environment variable.
+    ids=["not-json", "no-items", "approval-field", "offset-field", "oversized"],
 )
 def test_schema_failure_routes_to_review_without_partial_items(storage, bad):
     sid = capture(storage)

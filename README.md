@@ -4,9 +4,27 @@ BriefReady turns client requests into evidence-linked project proposals. Phase 5
 
 ## Requirements
 
-Python 3.11+ with venv, Node.js 22.12+ (or Node 24), npm, GNU Make, and Bash. Run commands from this repository root.
+Python 3.11+ with venv, Node.js 22.12+ (or Node 24) and npm. On macOS and Linux you also need GNU Make and Bash. On Windows, use the PowerShell scripts below; Make is optional. Run commands from this repository root.
 
-## Setup
+## Setup on Windows
+
+Keep the project in a short folder path such as `C:\dev\BriefReady`; very deep folders hit the Windows path limit during `npm ci` and `git`. Then, in PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
+powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
+```
+
+`setup.ps1` creates `.env` from `.env.example` if it is missing, creates `.venv`, installs the backend and the frontend. `dev.ps1` starts the backend on port 8004 and the frontend on http://localhost:3000; press Ctrl+C to stop both. Stop the app before running setup again, because a running frontend locks some installed files. Run the checks with:
+
+```powershell
+.venv\Scripts\python -m pytest backend/tests
+cd frontend; npm test; npm run lint; npm run build
+```
+
+If GNU Make is installed, the `make` targets below also work on Windows; the Makefile uses `.venv\Scripts` there.
+
+## Setup on macOS and Linux
 
 ```sh
 cp .env.example .env
