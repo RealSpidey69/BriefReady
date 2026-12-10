@@ -92,12 +92,34 @@ def _milestone(kind: str, label: str, quotation: str, wording: str) -> dict:
 
 
 def _scope_text(field: BriefField) -> str | None:
+    """The approved wording of an evidence-linked brief field.
+
+    Planning runs only on an approved brief, and approval re-checks edited
+    wording against the client's words (it must be supported and may not add
+    numbers or dates), so a validated rewording such as "Build a website" for
+    the quote "website" can be planned like the quote itself.
+    """
     value = (field.value or "").strip()
-    # The approved wording can narrow the source quotation. Only the literal
-    # overlap is portable into the plan, so edits cannot introduce dates.
-    if value and field.quotation and value in field.quotation:
+    if value and field.quotation:
         return value
     return None
+
+
+NUMBERS = re.compile(r"\d+(?:[.,:/-]\d+)*")
+MONTHS = re.compile(
+    r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|june?|july?|"
+    r"aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|"
+    r"monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|"
+    r"today|tonight|weeks?|months?|days?|years?)",
+    re.I,
+)
+
+
+def _invented(custom: str, *sources: str) -> list[str]:
+    """Numbers, dates or durations in custom wording that the sources lack."""
+    known = " ".join(sources).casefold()
+    found = NUMBERS.findall(custom) + MONTHS.findall(custom)
+    return [token for token in found if token.casefold() not in known]
 
 
 class PlanConflict(ValueError):
@@ -188,8 +210,11 @@ class Planner:
                         connection,
                         Milestone(
                             expected_output=quotation,
+                            client_quote=field.quotation or quotation,
                             position=position,
-                            **_milestone(kind, field.label, quotation, "default"),
+                            **_milestone(
+                                kind, field.label, field.quotation or "", "default"
+                            ),
                             **common,
                         ),
                         insert=True,
@@ -275,17 +300,43 @@ class Planner:
                 "reject": ApprovalStatus.REJECTED,
                 "edit": ApprovalStatus.PROPOSED,
             }[decision.action]
-            wording = decision.wording or entry.wording
-            # Rebuild from the quoted source even when approving an existing row.
             kind = self._field_kind(connection, field)
-            content = (
-                {
-                    **_milestone(kind, field.label, quotation, wording),
-                    "expected_output": quotation,
-                }
-                if isinstance(entry, Milestone)
-                else {"text": self._criterion(kind, quotation, wording)}
-            )
+            client_words = field.quotation or ""
+            if decision.custom is not None:
+                custom = " ".join(decision.custom.split())
+                added = _invented(custom, quotation, client_words)
+                if added:
+                    raise PlanConflict(
+                        "Plan wording can't add dates, numbers or durations the "
+                        f"client didn't give: {', '.join(added)}."
+                    )
+                wording = "custom"
+                content = (
+                    {"title": custom, "expected_output": quotation}
+                    if isinstance(entry, Milestone)
+                    else {"text": custom}
+                )
+            else:
+                wording = decision.wording or entry.wording
+                if wording == "custom":
+                    # Keep the reviewer's wording when approving or rejecting.
+                    content = (
+                        {"title": entry.title, "expected_output": quotation}
+                        if isinstance(entry, Milestone)
+                        else {"text": entry.text}
+                    )
+                else:
+                    # Rebuild from the approved wording, even when approving.
+                    content = (
+                        {
+                            **_milestone(kind, field.label, client_words, wording),
+                            "expected_output": quotation,
+                        }
+                        if isinstance(entry, Milestone)
+                        else {"text": self._criterion(kind, quotation, wording)}
+                    )
+            if isinstance(entry, Milestone):
+                content["client_quote"] = client_words or quotation
             updated = self.storage._write(
                 connection,
                 entry.model_copy(

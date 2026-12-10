@@ -186,7 +186,7 @@ Set `BRIEFREADY_CHROMIUM` to a local Chromium executable to use it instead of do
 
 ## Plan execution (Phase 6)
 
-After approving a brief, select **Propose plan**. The plan groups numbered steps into phases (client inputs, design, build). Each step is named after what it delivers, such as “Create the online store” or “Add payment method”, shows the client’s exact words it comes from, and has its own acceptance check. Steps the client must do, such as sending content, are marked **Client task**. Confirmed deadlines, budgets and completion conditions are checks for the whole project rather than steps. Step names are fixed templates around the item label; dates, amounts and scope come only from the client’s words. Use **Edit** to switch a step to its review-and-demonstrate wording, then **Approve** or **Reject** each item.
+After approving a brief, select **Propose plan**. The plan groups numbered steps into phases (client inputs, design, build). Each step is named after what it delivers, such as “Create the online store” or “Add payment method”, shows the client’s exact words it comes from, and has its own acceptance check. Steps the client must do, such as sending content, are marked **Client task**. Confirmed deadlines, budgets and completion conditions are checks for the whole project rather than steps. Step names are fixed templates around the item label; dates, amounts and scope come only from the client’s words. Use **Edit** to switch a step to its review-and-demonstrate wording or to type your own wording, then **Approve** or **Reject** each item. Your own wording cannot add dates, numbers or durations that are not in the client’s words; editing returns the item to proposed.
 
 | Method and route under `/sessions/SESSION_ID` | Behavior |
 | --- | --- |
@@ -196,7 +196,7 @@ After approving a brief, select **Propose plan**. The plan groups numbered steps
 
 Send `{"action":"approve","revision":"ENTRY_UPDATED_AT"}` for approval. Other actions are `reject` and `edit`. Edit also requires `"wording":"default"` or `"wording":"review"`; saving it returns the entry to proposed. Use the entry’s returned `updated_at`. An outdated decision or a brief that needs approval returns 409.
 
-The plan copies scope only when the approved field wording occurs verbatim in its client quotation. Restore the client’s wording if a paraphrased field is omitted. Dates come from those same passages. The exported brief shows how many decisions are confirmed, quotes the client’s words, lists open decisions with the question to ask, gives the client’s target date in their own words, lists approved steps by phase, and ends with the approved definition of done. A linked criterion requires both its own approval and its milestone’s approval. If the brief changes, propose a plan for the new approved revision.
+The plan uses each confirmed field’s approved wording, including a rewording such as “Build a website” for the client’s “website”. Brief approval checks edited wording against the client’s words first and refuses wording that is unsupported or adds a date or number, so the plan never contains scope the client did not give. Where the wording differs, the plan and export show both the agreed wording and the client’s exact words. The exported brief shows how many decisions are confirmed, quotes the client’s words, lists open decisions with the question to ask, gives the client’s target date in their own words, lists approved steps by phase, and ends with the approved definition of done. A linked criterion requires both its own approval and its milestone’s approval. If the brief changes, propose a plan for the new approved revision.
 
 ## Use optional research (Phase 7)
 
@@ -326,16 +326,24 @@ Reload the same tab to continue with saved questions, research, brief, and plan.
 
 Choose **Download brief** to save a Markdown handoff with its draft or approved status, unresolved decisions, and any approved plan entries. For a short live demo, approve a plan entry, reload the tab, then open the history and download the brief.
 
-## Deploy the demo
+## Deploy the demo (free tiers)
 
-The repository contains a [Render Blueprint](render.yaml) and [Vercel frontend configuration](frontend/vercel.json). The Render Blueprint provisions one paid backend instance and a persistent disk for SQLite. The local demo above is available without hosting.
+The repository contains a [Render Blueprint](render.yaml) for the backend and a [Vercel configuration](frontend/vercel.json) for the frontend. Both use free tiers: a Render free web service and a Vercel Hobby project. The local demo above needs no hosting.
 
-1. Connect the repository to a Vercel project and set its root directory to `frontend` and Node.js to 22.x. Note the project’s production HTTPS origin.
-2. Create a Render Blueprint from the repository. For `FRONTEND_ORIGIN`, enter the exact Vercel origin with no path or trailing slash. The blueprint stores SQLite under `/var/data`. Use `/health` to verify the API starts.
+Free-tier trade-offs to know before a demo:
+
+- **The backend sleeps.** A Render free web service spins down after 15 minutes without traffic, and the first request afterwards can take up to about a minute. The page shows “Waking up the server…” while it waits. Open the app a minute before presenting.
+- **Data does not persist.** Free Render services have no persistent disk, so the SQLite file lives in temporary storage and is wiped on restart, redeploy or spin-down. Sessions from an earlier visit may be gone; start a new one. Use synthetic text only.
+- **Hobby is for non-commercial use.** Vercel's Hobby plan is free for personal, non-commercial projects and pauses if its usage limits are exceeded.
+
+Steps:
+
+1. Connect the repository to a Vercel project, set its root directory to `frontend` and Node.js to 22.x, and keep the Hobby plan. Note the project’s production HTTPS origin.
+2. Create a Render Blueprint from the repository; it uses `plan: free`. For `FRONTEND_ORIGIN`, enter the exact Vercel origin with no path or trailing slash. Optionally set `LLM_PROVIDER` to `gemini` or `groq` and add that key in the Render dashboard for free-tier AI analysis. Use `/health` to verify the API starts.
 3. In Vercel, set `VITE_API_BASE_URL` to the Render backend HTTPS origin. Rebuild the frontend when the URL changes.
 4. Open the deployed frontend and run the synthetic demo. Confirm that it shows a healthy backend and that a copied brief contains only approved plan entries.
 
-Only the public API origin belongs in Vercel variables. Provider secrets, if explicitly configured, belong on the backend. The sample Blueprint uses the mock provider. Its rate limits apply to a single backend process.
+Only the public API origin belongs in Vercel variables. Provider secrets, if configured, belong on the backend. Rate limits apply to the single backend process. For data that must survive restarts, a paid instance with a persistent disk (or a hosted database) is needed; that is outside the free demo.
 
 ## Contributing
 

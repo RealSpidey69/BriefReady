@@ -157,6 +157,9 @@ class Milestone(PlanEntry):
     phase: str = "Build"
     position: int = Field(default=0, ge=0)
     owner: str = Field(default="team", pattern="^(team|client)$")
+    # The client's exact words behind the step; expected_output holds the
+    # approved brief wording, which may be a validated rewording of them.
+    client_quote: str = ""
 
 
 class AcceptanceCriterion(PlanEntry):

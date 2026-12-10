@@ -186,3 +186,75 @@ def test_plan_reads_as_phased_steps_with_client_tasks_and_checks(tmp_path):
         assert "1. Receive the content from the client (client)" in exported
         assert "“pay with UPI”" in exported
         assert exported.index("### Client inputs") < exported.index("### Build")
+
+
+def test_reworded_brief_fields_are_planned_and_custom_wording_is_checked(tmp_path):
+    with TestClient(create_app(Settings(database_path=tmp_path / "word.db"))) as client:
+        sid = client.post(
+            "/sessions", json={"original_request": "Build a modern website quickly."}
+        ).json()["session"]["id"]
+        root = f"/sessions/{sid}"
+        client.post(f"{root}/analyse")
+        brief = client.post(f"{root}/brief/refine").json()
+        website = next(f for f in brief["fields"] if f["label"] == "Website")
+        # Approval refuses a rewording that adds a date the client never gave,
+        # which is what lets the plan trust approved wording.
+        dated = client.patch(
+            f"{root}/brief",
+            json={
+                "revision": brief["revision"],
+                "values": {website["item_id"]: "Build a website by 1 July 2027"},
+            },
+        ).json()
+        blocked = client.post(
+            f"{root}/brief/approve", json={"revision": dated["revision"]}
+        )
+        assert blocked.status_code == 409
+        brief = dated
+        saved = client.patch(
+            f"{root}/brief",
+            json={
+                "revision": brief["revision"],
+                "values": {website["item_id"]: "Build a website"},
+            },
+        ).json()
+        approved = client.post(
+            f"{root}/brief/approve", json={"revision": saved["revision"]}
+        )
+        assert approved.status_code == 200, approved.text
+
+        # A validated rewording is planned, and the client's words are kept.
+        plan = client.post(f"{root}/plan/propose").json()
+        assert len(plan["milestones"]) == 1
+        step = plan["milestones"][0]
+        assert step["expected_output"] == "Build a website"
+        assert step["client_quote"] == "website"
+
+        def edit(row, kind="milestones", **body):
+            return client.post(
+                f"{root}/plan/{kind}/{row['id']}",
+                json={"revision": row["updated_at"], **body},
+            )
+
+        # Custom wording may not add dates, numbers or durations.
+        refused = edit(step, action="edit", custom="Launch the website by 1 July")
+        assert refused.status_code == 409
+        assert "1" in refused.json()["detail"]
+        assert edit(step, action="edit", custom="  ").status_code == 422
+        both = edit(step, action="edit", wording="review", custom="Ship it")
+        assert both.status_code == 422
+
+        custom = edit(step, action="edit", custom="Design and build the website")
+        assert custom.status_code == 200, custom.text
+        step = custom.json()["milestones"][0]
+        assert step["title"] == "Design and build the website"
+        assert step["approval_status"] == "proposed"
+        approved_step = edit(step, action="approve").json()["milestones"][0]
+        assert approved_step["title"] == "Design and build the website"
+        assert approved_step["approval_status"] == "approved"
+
+        export = client.get(f"{root}/brief/export").text
+        assert (
+            "1. Design and build the website — agreed: Build a website "
+            "(client said: “website”)"
+        ) in export

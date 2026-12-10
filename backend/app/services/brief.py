@@ -396,10 +396,14 @@ class BriefService:
                         continue
                     step += 1
                     owner = " (client)" if entry.owner == "client" else ""
-                    lines.append(
-                        f"{step}. {literal(entry.title)}{owner} — "
-                        f"client asked for: “{literal(entry.expected_output)}”"
+                    quote = entry.client_quote or entry.expected_output
+                    agreed = (
+                        f"agreed: {literal(entry.expected_output)} "
+                        f"(client said: “{literal(quote)}”)"
+                        if quote != entry.expected_output
+                        else f"client asked for: “{literal(quote)}”"
                     )
+                    lines.append(f"{step}. {literal(entry.title)}{owner} — {agreed}")
         done = (
             [f"- {literal(entry.text)}" for entry in plan.approved_definition_of_done]
             if plan
