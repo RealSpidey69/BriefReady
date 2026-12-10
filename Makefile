@@ -42,9 +42,13 @@ format:
 build:
 	cd frontend && npm run build
 
-.PHONY: eval seed-demo
+.PHONY: eval eval-independent seed-demo
 eval:
 	$(BIN)/python backend/eval/run.py
+
+# Add PROVIDER=gemini or PROVIDER=groq to score a free-tier provider.
+eval-independent:
+	$(BIN)/python backend/eval/independent.py --provider $(or $(PROVIDER),mock)
 
 seed-demo:
 	$(BIN)/python backend/eval/seed.py
