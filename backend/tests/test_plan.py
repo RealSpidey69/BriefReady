@@ -59,6 +59,8 @@ def test_plan_exports_only_current_approved_scope(tmp_path):
         date = next(row for row in state["criteria"] if not row["milestone_id"])
         assert "30 June 2027" in date["text"]
         assert milestone["expected_output"] == "website"
+        assert milestone["title"] == "Create the website"
+        assert milestone["phase"] == "Build" and milestone["owner"] == "team"
         assert "Page list" not in str(state)
         assert "## Milestones" not in done()[0]
         assert done()[1] == "To be confirmed"
@@ -85,6 +87,7 @@ def test_plan_exports_only_current_approved_scope(tmp_path):
         assert len(result["approved_definition_of_done"]) == 1
         exported, final_checks = done()
         assert "## Milestones" in exported
+        assert "Target date, in the client's words: “30 June 2027”" in exported
         assert criterion["text"] in final_checks and date["text"] not in final_checks
 
         milestone = result["milestones"][0]
@@ -92,7 +95,7 @@ def test_plan_exports_only_current_approved_scope(tmp_path):
         assert edited.status_code == 200
         edited_milestone = edited.json()["milestones"][0]
         assert edited_milestone["approval_status"] == "proposed"
-        assert edited_milestone["title"] == "Review confirmed scope"
+        assert edited_milestone["title"] == "Demonstrate the website to the client"
         assert "## Milestones" not in done()[0] and done()[1] == "To be confirmed"
         assert decide("milestones", milestone, "approve").status_code == 409
         assert decide("criteria", date, "reject").status_code == 200
@@ -116,3 +119,70 @@ def test_plan_exports_only_current_approved_scope(tmp_path):
         assert propose()["approved_definition_of_done"] == []
         assert "## Milestones" not in done()[0]
         assert client.delete(root).status_code == 204
+
+
+BAKERY = (
+    "Hi, I run a small bakery in Pune. I need an online store where customers "
+    "can order cakes, pay with UPI, and pick a delivery slot. Should work on "
+    "phones. Budget is 40000 INR and we want it before Diwali."
+)
+
+
+def test_plan_reads_as_phased_steps_with_client_tasks_and_checks(tmp_path):
+    with TestClient(create_app(Settings(database_path=tmp_path / "bake.db"))) as client:
+        sid = client.post("/sessions", json={"original_request": BAKERY}).json()[
+            "session"
+        ]["id"]
+        root = f"/sessions/{sid}"
+        client.post(f"{root}/analyse")
+        questions = client.post(f"{root}/questions/generate").json()
+        labels = {item["id"]: item["label"] for item in questions["items"]}
+        content = next(
+            q for q in questions["questions"] if labels[q["item_id"]] == "Content owner"
+        )
+        answered = client.post(
+            f"{root}/questions/{content['id']}/respond",
+            json={"action": "accept", "text": "I will send the cake photos."},
+        )
+        assert answered.status_code == 200
+        brief = client.post(f"{root}/brief/refine").json()
+        approved = client.post(
+            f"{root}/brief/approve", json={"revision": brief["revision"]}
+        )
+        assert approved.status_code == 200, approved.text
+        plan = client.post(f"{root}/plan/propose").json()
+        steps = [(m["phase"], m["title"], m["owner"]) for m in plan["milestones"]]
+        # The client's own task comes first and is marked as theirs.
+        assert steps[0] == (
+            "Client inputs",
+            "Receive the content from the client",
+            "client",
+        )
+        assert ("Build", "Create the online store", "team") in steps
+        assert ("Build", "Add payment method", "team") in steps
+        # Budget is a check on the whole project, not a work step.
+        assert not any("budget" in title.casefold() for _, title, _ in steps)
+        budget = [c for c in plan["criteria"] if "budget" in c["text"].casefold()]
+        assert budget == [] or budget[0]["milestone_id"] is None
+        assert {m["expected_output"] for m in plan["milestones"]} <= {
+            *BAKERY.split(),
+            "online store",
+            "order cakes",
+            "pay with UPI",
+            "pick a delivery slot",
+            "work on phones",
+            "I will send the cake photos.",
+        }
+
+        for entry in plan["milestones"]:
+            plan = client.post(
+                f"{root}/plan/milestones/{entry['id']}",
+                json={"action": "approve", "revision": entry["updated_at"]},
+            ).json()
+        exported = client.get(f"{root}/brief/export?format=markdown").text
+        assert "decisions confirmed" in exported
+        assert "## Open decisions to settle with the client" in exported
+        assert "### Client inputs" in exported and "### Build" in exported
+        assert "1. Receive the content from the client (client)" in exported
+        assert "“pay with UPI”" in exported
+        assert exported.index("### Client inputs") < exported.index("### Build")

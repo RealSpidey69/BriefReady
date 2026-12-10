@@ -168,7 +168,7 @@ Set `BRIEFREADY_CHROMIUM` to a local Chromium executable to use it instead of do
 
 ## Plan execution (Phase 6)
 
-After approving a brief, select **Propose plan**. Each milestone includes an expected output and an acceptance check tied to the client’s exact wording. Confirmed deadlines and completion conditions are standalone checks. Use **Edit** to change an item’s wording style, then **Approve** or **Reject** each item.
+After approving a brief, select **Propose plan**. The plan groups numbered steps into phases (client inputs, design, build). Each step is named after what it delivers, such as “Create the online store” or “Add payment method”, shows the client’s exact words it comes from, and has its own acceptance check. Steps the client must do, such as sending content, are marked **Client task**. Confirmed deadlines, budgets and completion conditions are checks for the whole project rather than steps. Step names are fixed templates around the item label; dates, amounts and scope come only from the client’s words. Use **Edit** to switch a step to its review-and-demonstrate wording, then **Approve** or **Reject** each item.
 
 | Method and route under `/sessions/SESSION_ID` | Behavior |
 | --- | --- |
@@ -178,7 +178,7 @@ After approving a brief, select **Propose plan**. Each milestone includes an exp
 
 Send `{"action":"approve","revision":"ENTRY_UPDATED_AT"}` for approval. Other actions are `reject` and `edit`. Edit also requires `"wording":"default"` or `"wording":"review"`; saving it returns the entry to proposed. Use the entry’s returned `updated_at`. An outdated decision or a brief that needs approval returns 409.
 
-The plan copies scope only when the approved field wording occurs verbatim in its client quotation. Restore the client’s wording if a paraphrased field is omitted. Dates come from those same passages. The final brief exports approved milestones and ends with the approved definition of done. A linked criterion requires both its own approval and its milestone’s approval. If the brief changes, propose a plan for the new approved revision.
+The plan copies scope only when the approved field wording occurs verbatim in its client quotation. Restore the client’s wording if a paraphrased field is omitted. Dates come from those same passages. The exported brief shows how many decisions are confirmed, quotes the client’s words, lists open decisions with the question to ask, gives the client’s target date in their own words, lists approved steps by phase, and ends with the approved definition of done. A linked criterion requires both its own approval and its milestone’s approval. If the brief changes, propose a plan for the new approved revision.
 
 ## Use optional research (Phase 7)
 

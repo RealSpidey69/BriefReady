@@ -152,6 +152,11 @@ class PlanEntry(Approvable):
 class Milestone(PlanEntry):
     title: Text
     expected_output: str = ""
+    # Presentation only: which phase the step belongs to, its order, and who
+    # does it. Older rows default to one team-owned build phase.
+    phase: str = "Build"
+    position: int = Field(default=0, ge=0)
+    owner: str = Field(default="team", pattern="^(team|client)$")
 
 
 class AcceptanceCriterion(PlanEntry):

@@ -8,7 +8,12 @@ type Entry = {
   wording: 'default' | 'review';
 };
 
-type Milestone = Entry & { title: string; expected_output: string };
+type Milestone = Entry & {
+  title: string;
+  expected_output: string;
+  phase?: string;
+  owner?: 'team' | 'client';
+};
 type Criterion = Entry & { text: string; milestone_id: string | null };
 export type Plan = {
   milestones: Milestone[];
@@ -24,18 +29,23 @@ function PlanItem({
   text,
   blocked,
   decide,
+  badge,
 }: {
   entry: Entry;
   title: string;
   text: string;
   blocked: boolean;
   decide: (action: Action, wording?: Entry['wording']) => Promise<boolean>;
+  badge?: string;
 }) {
   const [wording, setWording] = useState<Entry['wording']>(entry.wording);
   const [editing, setEditing] = useState(false);
   return (
     <div className="plan-item">
-      <h5>{title}</h5>
+      <h5>
+        {title}
+        {badge && <span className="plan-owner">{badge}</span>}
+      </h5>
       <p>{text}</p>
       <span className="plan-entry-status">{entry.approval_status}</span>
       {editing ? (
@@ -168,13 +178,20 @@ export default function PlanEditor({
       <PlanItem
         key={entry.id}
         entry={entry}
-        title="Acceptance criterion"
+        title={entry.milestone_id ? 'Acceptance check' : 'Project check'}
         text={entry.text}
         blocked={blocked}
         decide={(action, wording) => decide('criteria', entry, action, wording)}
       />
     );
   }
+
+  const phases = plan
+    ? [...new Set(plan.milestones.map((entry) => entry.phase ?? 'Build'))]
+    : [];
+  const steps = new Map(
+    (plan?.milestones ?? []).map((entry, index) => [entry.id, index + 1]),
+  );
 
   return (
     <section className="plan-editor" aria-labelledby="plan-title">
@@ -203,22 +220,45 @@ export default function PlanEditor({
               the brief with verified wording to build a plan.
             </p>
           )}
-          {plan.milestones.map((entry) => (
-            <article className="plan-milestone" key={entry.id}>
-              <PlanItem
-                entry={entry}
-                title={entry.title}
-                text={entry.expected_output}
-                blocked={blocked}
-                decide={(action, wording) =>
-                  decide('milestones', entry, action, wording)
-                }
-              />
-              {plan.criteria
-                .filter((criterion) => criterion.milestone_id === entry.id)
-                .map(criterionCard)}
-            </article>
+          {phases.map((phase, phaseIndex) => (
+            <section
+              className="plan-phase"
+              key={phase}
+              aria-label={`Phase ${phaseIndex + 1}: ${phase}`}
+            >
+              <h5 className="plan-phase-title">
+                Phase {phaseIndex + 1} · {phase}
+              </h5>
+              {plan.milestones
+                .filter((entry) => (entry.phase ?? 'Build') === phase)
+                .map((entry) => (
+                  <article className="plan-milestone" key={entry.id}>
+                    <PlanItem
+                      entry={entry}
+                      title={`${steps.get(entry.id)}. ${entry.title}`}
+                      text={`Client asked for: “${entry.expected_output}”`}
+                      badge={
+                        entry.owner === 'client' ? 'Client task' : undefined
+                      }
+                      blocked={blocked}
+                      decide={(action, wording) =>
+                        decide('milestones', entry, action, wording)
+                      }
+                    />
+                    {plan.criteria
+                      .filter(
+                        (criterion) => criterion.milestone_id === entry.id,
+                      )
+                      .map(criterionCard)}
+                  </article>
+                ))}
+            </section>
           ))}
+          {plan.criteria.some(
+            (criterion) => criterion.milestone_id === null,
+          ) && (
+            <h5 className="plan-phase-title">Checks for the whole project</h5>
+          )}
           {plan.criteria
             .filter((criterion) => criterion.milestone_id === null)
             .map(criterionCard)}
