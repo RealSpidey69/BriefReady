@@ -40,7 +40,7 @@ def run_voice(page):
     audit(page, "transcript review")
     page.get_by_role("checkbox", name="I reviewed the transcript", exact=False).check()
     use.click()
-    expect(page.get_by_label("What did the client ask for?")).to_have_value(
+    expect(page.get_by_label("What’s your request?")).to_have_value(
         "Build a modern website quickly."
     )
 

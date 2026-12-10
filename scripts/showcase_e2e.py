@@ -44,7 +44,7 @@ def main():
             expect(done.locator("li")).to_contain_text("🌍 Home, About and Contact.")
 
             page.reload()
-            expect(page.get_by_label("What did the client ask for?")).to_have_value(
+            expect(page.get_by_label("What’s your request?")).to_have_value(
                 "Build a modern website quickly."
             )
             expect(readiness.get_by_text("Approved", exact=True)).to_be_visible()
@@ -66,7 +66,7 @@ def main():
             page.get_by_role("button", name="Delete session").click()
             expect(readiness).to_have_count(0)
             page.reload()
-            expect(page.get_by_label("What did the client ask for?")).to_have_value("")
+            expect(page.get_by_label("What’s your request?")).to_have_value("")
         finally:
             delete = page.get_by_role("button", name="Delete session")
             if delete.is_visible() and delete.is_enabled():

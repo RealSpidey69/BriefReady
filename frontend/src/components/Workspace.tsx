@@ -557,7 +557,7 @@ export default function Workspace({
             <span>01 / ORIGINAL REQUEST</span>
             <span>{sessionId ? 'PRESERVED' : 'YOUR WORDS'}</span>
           </div>
-          <label htmlFor="request">What did the client ask for?</label>
+          <label htmlFor="request">What’s your request?</label>
           <p className="capture-help">
             Type or paste the original request in any language.
           </p>

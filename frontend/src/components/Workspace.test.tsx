@@ -166,7 +166,7 @@ describe('analysis workspace', () => {
       .mockResolvedValueOnce({ ok: true, status: 204 });
     vi.stubGlobal('fetch', fetcher);
     render(<Workspace exampleVersion={0} />);
-    const input = screen.getByLabelText('What did the client ask for?');
+    const input = screen.getByLabelText('What’s your request?');
     expect(
       screen.getByRole('button', { name: 'Analyse request' }),
     ).toBeDisabled();
@@ -204,7 +204,7 @@ describe('analysis workspace', () => {
     render(<Workspace exampleVersion={1} />);
     fireEvent.click(screen.getByRole('button', { name: 'Analyse request' }));
     await screen.findByRole('alert');
-    expect(screen.getByLabelText('What did the client ask for?')).toHaveValue(
+    expect(screen.getByLabelText('What’s your request?')).toHaveValue(
       'Build a modern website quickly.',
     );
     fireEvent.click(screen.getByRole('button', { name: 'Retry analysis' }));

@@ -16,7 +16,7 @@ def main() -> None:
         page = context.new_page()
         try:
             page.goto(f"{url}/#workspace")
-            page.get_by_label("What did the client ask for?").fill(
+            page.get_by_label("What’s your request?").fill(
                 "Build a modern website quickly."
             )
             page.get_by_role("button", name="Analyse request").click()
