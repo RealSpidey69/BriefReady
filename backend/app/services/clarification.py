@@ -126,14 +126,42 @@ class Clarifier:
         with self.storage.transaction() as connection:
             self.storage._get(connection, Session, session_id)
             state = self._state(connection, session_id)
-            existing = {
-                q.item_id for q in self.storage._list(connection, Question, session_id)
-            }
+            questions = self.storage._list(connection, Question, session_id)
+            existing = {q.item_id for q in questions}
             hints = (
                 self.researcher.question_hints(connection, session_id)
                 if self.researcher is not None
                 else {}
             )
+            answered = {
+                answer.question_id
+                for answer in self.storage._list(connection, Answer, session_id)
+            }
+            by_id = {item.id: item for item in state.items}
+            # Research run after questions were generated: give still-untouched
+            # questions the curated wording instead of the built-in default.
+            for question in questions:
+                item = by_id.get(question.item_id)
+                hint = hints.get(item.label.casefold()) if item else None
+                if (
+                    item is None
+                    or hint is None
+                    or question.status != "open"
+                    or question.id in answered
+                    or question.text != question_for(item)[1]
+                    or question.text == question_for(item, hint)[1]
+                ):
+                    continue
+                self.storage._write(
+                    connection,
+                    question.model_copy(
+                        update={
+                            "text": question_for(item, hint)[1],
+                            "updated_at": now(),
+                        }
+                    ),
+                    insert=False,
+                )
             for item in state.items:
                 if (
                     item.classification == Classification.CONFIRMED

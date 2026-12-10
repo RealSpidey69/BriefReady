@@ -6,7 +6,11 @@
     "web development",
     "web app",
     "landing page",
-    "ecommerce"
+    "ecommerce",
+    "online store",
+    "online shop",
+    "e-commerce",
+    "webshop"
   ],
   "publisher": "MDN Web Docs",
   "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development",
@@ -25,6 +29,16 @@
       "item_label": "content owner",
       "title": "Content handoff",
       "question": "Who will provide and approve the text, images, and other page content?"
+    },
+    {
+      "item_label": "hosting and domain",
+      "title": "Hosting and domain",
+      "question": "Do you already have a domain name and hosting, or should we set them up for you?"
+    },
+    {
+      "item_label": "maintenance",
+      "title": "Updates after launch",
+      "question": "Who will update the site after launch, and do you want ongoing support from us?"
     }
   ]
 }

@@ -25,6 +25,11 @@
       "item_label": "definition of done",
       "title": "Design review",
       "question": "Who will approve the visuals, and what should they check?"
+    },
+    {
+      "item_label": "existing brand assets",
+      "title": "Existing brand assets",
+      "question": "Do you have existing logos, colours or fonts we should keep or replace?"
     }
   ]
 }

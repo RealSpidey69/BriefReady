@@ -200,9 +200,9 @@ The plan uses each confirmed field’s approved wording, including a rewording s
 
 ## Use optional research (Phase 7)
 
-Set `RESEARCH_ENABLED=true` in `.env` and restart the backend. Analyse a request, then choose **Find research suggestions**. The panel shows a curated checklist and public reference for the matching domain. Run research before **Generate questions** to use its curated wording for applicable open decisions, unless a live provider already proposed request-specific wording for that item. Existing questions retain their wording.
+Research is on in `.env.example` (`RESEARCH_ENABLED=true`); it uses only the local library. Analyse a request, then choose **Find research suggestions**. The panel shows a curated checklist and public reference for the matching domain. Topics the analysis missed, such as hosting and domain for a website or app-store publishing for an app, are added as **Missing** open decisions with a question to ask, and the panel lists them. They carry no client evidence, so they become Confirmed only from a verified client answer. Curated wording also replaces the built-in wording of open questions that have not been answered or reworded, unless a live provider already proposed request-specific wording for that item.
 
-The local library in `backend/data/kb/` covers web development, mobile apps, branding/design, data/ML, and content writing. Domain matching and NumPy ranking run locally. The stored result has source type `research`. Verified client quotations and answers supply evidence for the brief and plan.
+The local library in `backend/data/kb/` covers web development (including online stores), mobile apps, branding/design, data/ML, and content writing. Domain matching and NumPy ranking run locally. The stored result has source type `research`. Verified client quotations and answers supply evidence for the brief and plan.
 
 For optional live excerpts, install the extra and set `RESEARCH_WEB_ENABLED=true` alongside the main flag:
 

@@ -26,6 +26,11 @@
       "item_label": "content owner",
       "title": "Editorial ownership",
       "question": "Who supplies source material and who signs off on the final copy?"
+    },
+    {
+      "item_label": "approval process",
+      "title": "Review and sign-off",
+      "question": "Who reviews and signs off each piece before it is published?"
     }
   ]
 }

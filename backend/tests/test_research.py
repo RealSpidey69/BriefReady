@@ -115,7 +115,7 @@ def test_fetch_uses_pinned_tls_and_rejects_redirect_or_oversize(monkeypatch, sta
 
 
 @pytest.mark.parametrize("live", [False, True])
-def test_research_is_opt_in_and_only_informs_questions(tmp_path, monkeypatch, live):
+def test_research_is_opt_in_and_adds_only_open_decisions(tmp_path, monkeypatch, live):
     db = tmp_path / "research.db"
     settings = Settings(
         database_path=db, research_enabled=True, research_web_enabled=live
@@ -138,10 +138,24 @@ def test_research_is_opt_in_and_only_informs_questions(tmp_path, monkeypatch, li
         assert result["domain"] == "Web development"
         assert result["reference"]["publisher"] == "MDN Web Docs"
         assert result["web_status"] == ("available" if live else "disabled")
-        assert client.post(f"{root}/research").json() == result
+        # Topics the analysis missed become open decisions, once.
+        assert result["added_decisions"] == ["Hosting and domain", "Maintenance"]
+        again = client.post(f"{root}/research").json()
+        assert again == {**result, "added_decisions": []}
         assert urls == ([URL, URL] if live else [])
         state = client.post(f"{root}/questions/generate").json()
-        assert state["items"] == initial["items"]
+        assert state["items"][: len(initial["items"])] == initial["items"]
+        added = state["items"][len(initial["items"]) :]
+        assert [(i["label"], i["classification"], i["source_type"]) for i in added] == [
+            ("Hosting and domain", "Missing", "research"),
+            ("Maintenance", "Missing", "research"),
+        ]
+        assert all(i["quotation"] is None for i in added)
+        asked = {q["text"] for q in state["questions"]}
+        assert (
+            "Do you already have a domain name and hosting, or should we set them "
+            "up for you?"
+        ) in asked
         assert state["questions"][0]["text"] == (
             "Which pages and visitor tasks need to work on launch day?"
         )
@@ -228,3 +242,35 @@ def test_dns_timeout_falls_back_without_waiting_for_os_resolver(monkeypatch):
             resolve_public_host(URL)
     finally:
         release.set()
+
+
+def test_research_after_questions_rewords_untouched_ones_and_answers_confirm(
+    tmp_path,
+):
+    settings = Settings(database_path=tmp_path / "later.db", research_enabled=True)
+    with TestClient(create_app(settings)) as client:
+        sid = client.post("/sessions", json={"original_request": ORIGINAL}).json()[
+            "session"
+        ]["id"]
+        root = f"/sessions/{sid}"
+        client.post(f"{root}/analyse")
+        first = client.post(f"{root}/questions/generate").json()["questions"]
+        assert first[0]["text"] == "Which pages do you need on day one?"
+        client.post(f"{root}/research")
+        state = client.post(f"{root}/questions/generate").json()
+        texts = [q["text"] for q in state["questions"]]
+        assert texts[0] == "Which pages and visitor tasks need to work on launch day?"
+        # A research decision becomes Confirmed only from the client's answer.
+        labels = {i["id"]: i["label"] for i in state["items"]}
+        hosting = next(
+            q
+            for q in state["questions"]
+            if labels[q["item_id"]] == "Hosting and domain"
+        )
+        answered = client.post(
+            f"{root}/questions/{hosting['id']}/respond",
+            json={"action": "accept", "text": "We already own bakeryhub.in."},
+        ).json()
+        item = next(i for i in answered["items"] if i["label"] == "Hosting and domain")
+        assert item["classification"] == "Confirmed"
+        assert item["source_type"] == "client_response"

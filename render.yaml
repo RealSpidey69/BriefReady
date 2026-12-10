@@ -27,6 +27,8 @@ services:
         sync: false
       - key: EVIDENCE_BACKEND
         value: mock
+      - key: RESEARCH_ENABLED
+        value: "true"
       - key: REQUEST_LIMIT_PER_MINUTE
         value: "120"
       - key: REQUEST_LIMIT_TOTAL_PER_MINUTE

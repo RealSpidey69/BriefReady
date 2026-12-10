@@ -30,3 +30,6 @@ class ResearchResult(BaseModel):
     topics: list[ResearchTopic] = Field(default_factory=list)
     reference: ResearchReference | None = None
     web_status: Literal["disabled", "skipped", "available", "unavailable"] = "disabled"
+    # Labels of open decisions this run added because the analysis missed
+    # them. Reported to the caller only; never part of the stored record.
+    added_decisions: list[str] = Field(default_factory=list)

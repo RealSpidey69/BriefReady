@@ -26,6 +26,11 @@
       "item_label": "content owner",
       "title": "Data ownership",
       "question": "Who can provide the dataset and approve how it is used?"
+    },
+    {
+      "item_label": "data privacy",
+      "title": "Data privacy",
+      "question": "Does the data include personal information, and what rules must we follow when handling it?"
     }
   ]
 }

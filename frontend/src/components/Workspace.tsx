@@ -907,6 +907,7 @@ export default function Workspace({
                 busy || validating || clarifying || editingBrief || researching
               }
               onBusy={setResearching}
+              onAdded={() => void clarify('generate')}
               initialResearch={initialResearch}
             />
           )}

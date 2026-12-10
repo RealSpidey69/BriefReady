@@ -1,6 +1,6 @@
 # Limitations
 
-- The included mock analysis and entailment adapters use fixed deterministic English patterns. Use a live provider (free Gemini or Groq tiers) for general requests. Live provider output has not been benchmarked, and free tiers are rate-limited. Their scores are diagnostics. A synthetic evaluation with seven inputs provides no estimate of real-world accuracy.
+- The included mock analysis and entailment adapters use fixed deterministic English patterns. Use a live provider (free Gemini or Groq tiers) for general requests. Live provider output has not been benchmarked, and free tiers are rate-limited. Their scores are diagnostics. The evaluations (seven replayed and ten independent synthetic cases) are sanity checks, not estimates of real-world accuracy, and no live provider has been scored yet.
 - Clarification templates and research domain matching have limited topical and language coverage. Translations are supplied and verified by a person. Manually confirmed answers can still require human review.
 - Planning trusts wording that passed brief approval. With the offline evidence checker, approval accepts a rewording only if its words appear in the client's clause, so freer paraphrases still need a live NLI model or the client's own words. Custom plan wording is checked only for added dates, numbers and durations.
 - Optional live research uses a small fixed set of public documentation sources. A page can be unavailable, time out, or exceed the fetch limits. The library remains available locally.
