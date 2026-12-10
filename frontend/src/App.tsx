@@ -14,7 +14,7 @@ const faqs = [
   ],
   [
     'Where is my request processed?',
-    'The default mock provider runs locally. If the server is configured with OpenAI or Claude, your request is sent to that provider. The analysis identifies which provider was used.',
+    'By default, analysis runs locally with offline demo rules. If the server is configured with Google Gemini, Groq, OpenAI or Claude, your request is sent to that provider. The analysis identifies which provider was used.',
   ],
   [
     'Can I generate an approved brief yet?',

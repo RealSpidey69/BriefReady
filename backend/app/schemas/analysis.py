@@ -11,6 +11,9 @@ class ProposedItem(BaseModel):
     label: str = Field(min_length=1, max_length=500)
     classification: Classification
     quotation: str | None = Field(max_length=20_000)
+    # A plain-language question for the client about this item. It is wording
+    # only: it never counts as evidence and never changes the classification.
+    question: str | None = Field(default=None, max_length=300)
 
 
 class AnalysisProposal(BaseModel):
@@ -22,7 +25,7 @@ class AnalysisResult(BaseModel):
     model_config = ConfigDict(extra="forbid")
     session_id: str
     provider: str
-    prompt_version: str = "analyse-v1"
+    prompt_version: str = "analyse-v2"
     status: Literal["completed", "needs_review"]
     attempts: int = Field(ge=1, le=2)
     items: list[Item] = Field(default_factory=list)

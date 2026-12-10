@@ -9,6 +9,8 @@ def offline_providers(monkeypatch):
     monkeypatch.setenv("LLM_PROVIDER", "mock")
     monkeypatch.setenv("OPENAI_API_KEY", "")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    monkeypatch.setenv("GROQ_API_KEY", "")
     monkeypatch.delenv("LLM_MODEL", raising=False)
     monkeypatch.setenv("ANALYSIS_MAX_CHARS", "20000")
     monkeypatch.setenv("EVIDENCE_BACKEND", "mock")

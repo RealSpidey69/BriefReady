@@ -182,7 +182,7 @@ The plan copies scope only when the approved field wording occurs verbatim in it
 
 ## Use optional research (Phase 7)
 
-Set `RESEARCH_ENABLED=true` in `.env` and restart the backend. Analyse a request, then choose **Find research suggestions**. The panel shows a curated checklist and public reference for the matching domain. Run research before **Generate questions** to use its curated wording for applicable open decisions. Existing questions retain their wording.
+Set `RESEARCH_ENABLED=true` in `.env` and restart the backend. Analyse a request, then choose **Find research suggestions**. The panel shows a curated checklist and public reference for the matching domain. Run research before **Generate questions** to use its curated wording for applicable open decisions, unless a live provider already proposed request-specific wording for that item. Existing questions retain their wording.
 
 The local library in `backend/data/kb/` covers web development, mobile apps, branding/design, data/ML, and content writing. Domain matching and NumPy ranking run locally. The stored result has source type `research`. Verified client quotations and answers supply evidence for the brief and plan.
 
@@ -222,20 +222,33 @@ The check uses axe across capture, clarification, brief editing, and planning. W
 
 ## AI configuration
 
-Default `LLM_PROVIDER=mock` makes no external calls. To use a live provider, set server-side `.env` values and restart the backend:
+Default `LLM_PROVIDER=mock` makes no external calls. It uses offline demo rules that recognise common deliverables (website, online store, app, logo), features (payments such as UPI, ordering, booking slots, mobile support, logins, integrations), budgets and deadlines. For full analysis of any request, use a live provider. Gemini and Groq have free, rate-limited tiers; OpenAI and Claude are paid. Set server-side `.env` values and restart the backend:
 
 | Setting | Behavior |
 | --- | --- |
-| `LLM_PROVIDER` | `mock`, `openai`, or `claude`; unknown values fail configuration validation |
-| `OPENAI_API_KEY` | Required for OpenAI; missing key selects mock |
-| `ANTHROPIC_API_KEY` | Required for Claude; missing key selects mock |
-| `LLM_MODEL` | Optional override; defaults to `gpt-4o-mini` or `claude-sonnet-4-20250514` |
+| `LLM_PROVIDER` | `mock`, `gemini`, `groq`, `openai`, or `claude`; unknown values fail configuration validation |
+| `GEMINI_API_KEY` | Google AI Studio key for Gemini (free tier); missing key selects mock |
+| `GROQ_API_KEY` | GroqCloud key (free tier); missing key selects mock |
+| `OPENAI_API_KEY` | Required for OpenAI (paid); missing key selects mock |
+| `ANTHROPIC_API_KEY` | Required for Claude (paid); missing key selects mock |
+| `LLM_MODEL` | Optional override. Defaults: `gemini-2.5-flash`, `openai/gpt-oss-120b` (Groq), `gpt-4o-mini`, `claude-sonnet-4-20250514`. Model names and free-tier limits change, so check the provider's current list if a default stops working |
 | `LLM_TIMEOUT_SECONDS` | Per-request timeout, default 30 seconds |
 | `ANALYSIS_MAX_CHARS` | Capture/analysis input limit, default 20,000 characters |
 
-Live analysis sends the original client request to the selected AI provider. Keys stay on the server and are never included in prompts or responses. OpenAI uses JSON mode; Claude uses a forced structured-output tool with no executable tool action. Both responses pass the same Pydantic schema. Invalid JSON/schema is retried once; a second failure returns `needs_review` with `model_schema_invalid`. Network, authentication, refusal, truncation, and invalid provider-envelope failures return `provider_unavailable`, with no fabricated fallback content. The response always identifies the provider actually used.
+Free-tier example:
 
-Versioned prompts live under `backend/app/llm/prompts/` and are included in Python package data. User text is JSON-escaped within delimiters and explicitly declared untrusted data. Tests forbid real HTTP calls: provider contracts use mock transports, and analysis uses deterministic/scripted mocks. Live provider quality and credentials have not been verified. The mock supports a narrow English website demo; unfamiliar requests remain conservative proposals, not comprehensive NLP analysis.
+```dotenv
+LLM_PROVIDER=gemini
+GEMINI_API_KEY=your-key-from-google-ai-studio
+```
+
+Gemini and Groq are called through their OpenAI-compatible chat endpoints with JSON mode. Free tiers have per-minute and per-day request limits; when a limit is hit, analysis returns `provider_unavailable` and can be retried. Check each provider's free-tier terms for how request data is used, and use synthetic or non-sensitive client text in demos.
+
+The analysis prompt (`analyse-v2`) works for any project type. It extracts stated requirements as Confirmed or Unclear with short exact quotes, adds Missing decisions that matter for that kind of project, and proposes one client question for each open item. Proposed questions are wording only: they never count as evidence. The server drops any question that is not a single plain question, and the clarification step falls back to its built-in wording.
+
+Live analysis sends the original client request to the selected AI provider. Keys stay on the server and are never included in prompts or responses. OpenAI, Gemini and Groq use JSON mode; Claude uses a forced structured-output tool with no executable tool action. Both responses pass the same Pydantic schema. Invalid JSON/schema is retried once; a second failure returns `needs_review` with `model_schema_invalid`. Network, authentication, refusal, truncation, and invalid provider-envelope failures return `provider_unavailable`, with no fabricated fallback content. The response always identifies the provider actually used.
+
+Versioned prompts live under `backend/app/llm/prompts/` and are included in Python package data. User text is JSON-escaped within delimiters and explicitly declared untrusted data. Tests forbid real HTTP calls: provider contracts use mock transports, and analysis uses deterministic/scripted mocks. Live provider quality and credentials have not been verified. The mock uses fixed English patterns; unfamiliar requests remain conservative proposals, not comprehensive NLP analysis.
 
 ## Storage and invariants
 

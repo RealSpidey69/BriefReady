@@ -24,6 +24,12 @@ type Item = {
   needs_review: boolean;
   source_document_id?: string | null;
 };
+const PROVIDER_NAMES: Record<string, string> = {
+  openai: 'OpenAI',
+  claude: 'Anthropic',
+  gemini: 'Google Gemini',
+  groq: 'Groq',
+};
 type Analysis = {
   provider: string;
   items: Item[];
@@ -524,10 +530,9 @@ export default function Workspace({
           )}
           <p className="processing-note" id="processing-note">
             {processing?.provider === 'mock'
-              ? 'Analysis runs locally with the mock provider.'
-              : processing?.provider === 'openai' ||
-                  processing?.provider === 'claude'
-                ? `Analysis sends the original request and any verified translation to ${processing.provider === 'openai' ? 'OpenAI' : 'Anthropic'}.`
+              ? 'Analysis runs locally with the offline demo rules.'
+              : processing?.provider && PROVIDER_NAMES[processing.provider]
+                ? `Analysis sends the original request and any verified translation to ${PROVIDER_NAMES[processing.provider]}.`
                 : 'A configured live analysis provider may receive the original request and any verified translation.'}
             {processing?.evidenceFallback &&
               ' Evidence fallback may send verified source text and claims to the same provider.'}
@@ -637,8 +642,10 @@ export default function Workspace({
                 </h3>
                 <span className="tag">
                   {result.provider === 'mock'
-                    ? 'LOCAL MOCK'
-                    : result.provider.toUpperCase()}
+                    ? 'OFFLINE DEMO'
+                    : (
+                        PROVIDER_NAMES[result.provider] ?? result.provider
+                      ).toUpperCase()}
                 </span>
               </div>
               <p className="result-note">

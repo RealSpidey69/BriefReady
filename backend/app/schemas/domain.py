@@ -84,6 +84,8 @@ class Item(Approvable):
     proposed_quotation: str | None = None
     quote_valid: bool | None = None
     clarification_claim: Text | None = None
+    # AI-proposed wording for the client question; never evidence.
+    suggested_question: Text | None = None
 
     @model_validator(mode="after")
     def evidence_shape(self) -> Self:

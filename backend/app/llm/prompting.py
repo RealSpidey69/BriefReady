@@ -8,7 +8,7 @@ def prompts(
     request: str, *, retry: bool = False, translation: str | None = None
 ) -> tuple[str, str]:
     root = files("app.llm").joinpath("prompts")
-    system = root.joinpath("analyse-v1.txt").read_text(encoding="utf-8")
+    system = root.joinpath("analyse-v2.txt").read_text(encoding="utf-8")
     system += json.dumps(AnalysisProposal.model_json_schema())
     if retry:
         system += "\n" + root.joinpath("retry-v1.txt").read_text(encoding="utf-8")

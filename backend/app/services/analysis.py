@@ -24,6 +24,22 @@ class AnalysisInputError(ValueError):
     pass
 
 
+def clean_question(text: str | None) -> str | None:
+    """Keep a proposed client question only if it is one short, plain question."""
+    if not text:
+        return None
+    text = " ".join(text.split())
+    if (
+        not 8 <= len(text) <= 300
+        or not text.endswith("?")
+        or text.count("?") > 2
+        or SUSPICIOUS.search(text)
+        or re.search(r"[<>{}`]|https?://", text)
+    ):
+        return None
+    return text
+
+
 class Analyzer:
     def __init__(self, storage: Storage, provider: Provider, max_chars: int):
         self.storage = storage
@@ -112,6 +128,9 @@ class Analyzer:
                     quote_valid=bool(check.q),
                     needs_review=bool(reasons),
                     review_reasons=reasons,
+                    suggested_question=clean_question(candidate.question)
+                    if classification != Classification.CONFIRMED
+                    else None,
                 )
             )
         needs_review = any(item.needs_review for item in items)

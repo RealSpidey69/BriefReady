@@ -102,3 +102,10 @@
 - Replay annotated single-prompt outputs with and without the real workflow gates. Report commitment coverage separately from unsupported commitments, and measure both question precision and recall.
 - Apply a bounded request body and fixed-window rate limits before API handlers, keep provider response limits on streaming reads, and return validation errors without echoing request values. Disable access logging in supplied run configurations. Use SQLite secure deletion in writable transactions.
 - Use a Vercel static build with a public API origin and a Render backend with an exact CORS origin. Persist SQLite on one Render disk. Keep the no-key local demo as the fallback.
+
+## Post-showcase: free providers and general analysis
+
+- Add Gemini and Groq as free-tier providers through their OpenAI-compatible chat endpoints, reusing the OpenAI adapter with a different URL. This avoids new SDKs and keeps one request and response contract. Default model names live in one table and can be overridden with `LLM_MODEL`, because free-tier model lists change often.
+- Replace the website-centred prompt with `analyse-v2`, which works for any project type and keeps the reference website example. Stated items get short exact quotes; Missing items are chosen for the project type.
+- Let the model propose one client question per Unclear or Missing item. Store it on the item as `suggested_question`, which is wording only and never evidence. Drop it unless it is one short plain question without links, markup or injection patterns. Clarification prefers it, then curated research wording, then the built-in table. Labels outside the table get a priority from keywords in the label.
+- Widen the offline mock so a demo without a key still finds common deliverables, features, budgets and relative deadlines. Plain statements are Confirmed; hedged, negated or approximate wording stays Unclear. The output for the reference sentence is unchanged.

@@ -166,7 +166,7 @@ describe('analysis workspace', () => {
       '  Build a modern website quickly.\n',
     );
     expect(input).toHaveAttribute('readonly');
-    expect(screen.getByText('LOCAL MOCK')).toBeInTheDocument();
+    expect(screen.getByText('OFFLINE DEMO')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Missing 1' }));
     expect(
       screen.queryByRole('heading', { name: 'Website' }),

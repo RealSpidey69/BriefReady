@@ -32,7 +32,31 @@ QUESTIONS = {
     "project scope": (10, "What would you like us to deliver?"),
     "definition of done": (40, "What needs to be in place for you to call this done?"),
     "visual style": (50, "What should it look and feel like?"),
+    "budget": (25, "What budget range should we work within?"),
 }
+# Priority for labels outside the table, matched on keywords in the label.
+PRIORITY_HINTS = [
+    (10, re.compile(r"scope|deliverable|project", re.I)),
+    (20, re.compile(r"deadline|date|launch|timeline|schedule", re.I)),
+    (25, re.compile(r"budget|cost|price|fee", re.I)),
+    (30, re.compile(r"content|owner|asset|photo|image|copy", re.I)),
+    (40, re.compile(r"done|acceptance|success|criteria", re.I)),
+    (50, re.compile(r"style|design|brand|look", re.I)),
+]
+
+
+def question_for(item: Item, hint: str | None = None) -> tuple[int, str]:
+    """Pick the priority and wording of the client question for one item."""
+    rank = next(
+        (rank for rank, pattern in PRIORITY_HINTS if pattern.search(item.label)), 60
+    )
+    priority, text = QUESTIONS.get(
+        item.label.casefold(), (rank, f"What should we agree on for “{item.label}”?")
+    )
+    # Request-specific AI wording first, then curated research wording.
+    return priority, item.suggested_question or hint or text
+
+
 UNDECIDED = re.compile(
     r"(?:i\s+)?(?:don['’]t know|not sure|undecided|tbd|to be confirmed|"
     r"asap|soon|quickly|modern|simple|yes|no|maybe|n/?a|[\W_]+)[.!?]*",
@@ -93,16 +117,13 @@ class Clarifier:
                     or item.id in existing
                 ):
                     continue
-                priority, text = QUESTIONS.get(
-                    item.label.casefold(),
-                    (60, f"What should we agree on for “{item.label}”?"),
-                )
+                priority, text = question_for(item, hints.get(item.label.casefold()))
                 self.storage._write(
                     connection,
                     Question(
                         session_id=session_id,
                         item_id=item.id,
-                        text=hints.get(item.label.casefold(), text),
+                        text=text,
                         priority=priority,
                     ),
                     insert=True,
