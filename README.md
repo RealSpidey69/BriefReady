@@ -216,7 +216,7 @@ With research enabled, the API is `POST /sessions/SESSION_ID/research`. Both fea
 
 ## Dictate or submit a translation (Phase 8)
 
-Typing and pasting work with voice disabled. You can enter a request in its original language and optionally supply an English translation. Verify the translation before starting analysis. The original request and verified translation are stored separately. Changing either text before capture clears translation verification. The analysis can interpret the translation, but an evidence quotation must match the original request exactly. The English mock can surface decisions from a translation. A multilingual provider is needed for semantic analysis in other languages.
+Type or paste text in any language. The hosted demo also offers browser dictation in supported browsers. Your browser may send audio to its speech recognition service. Review the transcript before applying it to the request. You can enter a request in its original language and optionally supply an English translation. Verify the translation before starting analysis. The original request and verified translation are stored separately. Changing either text before capture clears translation verification. The analysis can interpret the translation, but an evidence quotation must match the original request exactly. The English mock can surface decisions from a translation. A multilingual provider is needed for semantic analysis in other languages.
 
 For local dictation, install the voice extra and prepare a multilingual Whisper model on the backend machine:
 

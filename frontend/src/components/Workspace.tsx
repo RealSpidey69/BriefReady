@@ -8,6 +8,7 @@ import ActivityTimeline from './ActivityTimeline';
 import { savedSession, saveSession } from '../session';
 import ResearchPanel, { type Research } from './ResearchPanel';
 import VoiceCapture from './VoiceCapture';
+import BrowserVoiceCapture from './BrowserVoiceCapture';
 import Clarification, {
   type AnswerAction,
   type Draft,
@@ -436,6 +437,7 @@ export default function Workspace({
     }
   }
 
+  const Dictation = voiceEnabled ? VoiceCapture : BrowserVoiceCapture;
   const confirmed =
     result?.items.filter((item) => item.classification === 'Confirmed')
       .length ?? 0;
@@ -517,7 +519,7 @@ export default function Workspace({
           </div>
           <label htmlFor="request">What did the client ask for?</label>
           <p className="capture-help">
-            Paste the request exactly as you received it.
+            Type or paste the original request in any language.
           </p>
           <textarea
             id="request"
@@ -551,8 +553,8 @@ export default function Workspace({
               {text.length.toLocaleString()} / 20,000
             </span>
           </div>
-          {voiceEnabled && !sessionId && !restoreId && !restoring && (
-            <VoiceCapture
+          {!sessionId && !restoreId && !restoring && (
+            <Dictation
               disabled={busy}
               onUse={(original) => {
                 setText(original);
@@ -564,7 +566,11 @@ export default function Workspace({
           )}
           {(!sessionId || translation) && (
             <details className="capture-option">
-              <summary>English translation (optional)</summary>
+              <summary>Multilingual input</summary>
+              <p className="result-note">
+                Keep the original wording above. Add and verify an English
+                translation here if you want the analysis to use it.
+              </p>
               <label htmlFor="translation">Translation for analysis</label>
               <textarea
                 id="translation"

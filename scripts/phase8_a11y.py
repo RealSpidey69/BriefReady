@@ -63,11 +63,15 @@ def main():
             audit(page, "desktop landing and capture")
             page.set_viewport_size({"width": 390, "height": 844})
             voice = page.get_by_text("Dictate a request", exact=True)
-            if voice.count():
+            if (
+                voice.count()
+                and page.request.get(f"{URL}/health").headers.get("x-briefready-voice")
+                == "enabled"
+            ):
                 run_voice(page)
             else:
                 page.get_by_role("button", name="Use the example").click()
-            page.get_by_text("English translation (optional)").click()
+            page.get_by_text("Multilingual input").click()
             page.get_by_label("Translation for analysis").fill(
                 "Build a modern website quickly."
             )
