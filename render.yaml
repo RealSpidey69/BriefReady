@@ -1,24 +1,30 @@
+# Free-tier demo backend. Free Render web services have no persistent disk:
+# the SQLite file lives on the instance's temporary storage and is wiped when
+# the service restarts, redeploys, or wakes after 15 idle minutes. That suits a
+# synthetic demo; do not use it for real client data.
 services:
   - type: web
     name: briefready-api
     runtime: python
-    plan: 0.5c-512mb
+    plan: free
     buildCommand: python -m pip install ./backend
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port "$PORT" --no-access-log --no-proxy-headers
     healthCheckPath: /health
-    disk:
-      name: briefready-data
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.14
       - key: DATABASE_PATH
-        value: /var/data/briefready.sqlite3
+        value: /tmp/briefready.sqlite3
       - key: FRONTEND_ORIGIN
         sync: false
       - key: LLM_PROVIDER
         value: mock
+      # Optional: set LLM_PROVIDER to gemini or groq and add the matching key
+      # in the Render dashboard to use a free-tier AI provider.
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
       - key: EVIDENCE_BACKEND
         value: mock
       - key: REQUEST_LIMIT_PER_MINUTE
