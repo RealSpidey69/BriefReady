@@ -6,17 +6,20 @@ export type Research = {
   topics: { title: string; question: string }[];
   reference: { publisher: string; url: string; excerpt: string | null } | null;
   web_status: 'disabled' | 'skipped' | 'available' | 'unavailable';
+  added_decisions?: string[];
 };
 
 export default function ResearchPanel({
   sessionId,
   blocked,
   onBusy,
+  onAdded,
   initialResearch = null,
 }: {
   sessionId: string;
   blocked: boolean;
   onBusy: (busy: boolean) => void;
+  onAdded?: (labels: string[]) => void;
   initialResearch?: Research | null;
 }) {
   const [research, setResearch] = useState<Research | null>(initialResearch);
@@ -31,7 +34,9 @@ export default function ResearchPanel({
         signal: AbortSignal.timeout(12000),
       });
       if (!response.ok) throw new Error();
-      setResearch(await response.json());
+      const result: Research = await response.json();
+      setResearch(result);
+      if (result.added_decisions?.length) onAdded?.(result.added_decisions);
     } catch {
       setError('Research could not load. You can continue with clarification.');
     } finally {
@@ -60,6 +65,13 @@ export default function ResearchPanel({
       )}
       {research && (
         <div aria-live="polite">
+          {!!research.added_decisions?.length && (
+            <p role="status">
+              Added to your open decisions:{' '}
+              {research.added_decisions.join(', ')}. Ask the client about them
+              before they count as scope.
+            </p>
+          )}
           {research.domain ? (
             <>
               <h4>{research.domain}</h4>

@@ -52,15 +52,18 @@ class HTTPProvider:
 
 class OpenAIProvider(HTTPProvider):
     name = "openai"
+    url = "https://api.openai.com/v1/chat/completions"
+    # Reasoning models spend part of this budget before the JSON answer.
+    max_tokens = 4096
 
     def complete(self, system: str, user: str) -> str:
         data = self.post(
-            "https://api.openai.com/v1/chat/completions",
+            self.url,
             {"Authorization": f"Bearer {self.key}"},
             {
                 "model": self.model,
                 "temperature": 0,
-                "max_tokens": 4096,
+                "max_tokens": self.max_tokens,
                 "response_format": {"type": "json_object"},
                 "messages": [
                     {"role": "system", "content": system},
@@ -78,6 +81,31 @@ class OpenAIProvider(HTTPProvider):
             return content
         except (KeyError, IndexError, TypeError) as error:
             raise ProviderError("Invalid provider envelope") from error
+
+
+class GeminiProvider(OpenAIProvider):
+    """Google Gemini through its OpenAI-compatible endpoint (free tier available)."""
+
+    name = "gemini"
+    url = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+    max_tokens = 8192
+
+
+class GroqProvider(OpenAIProvider):
+    """Groq through its OpenAI-compatible endpoint (free tier available)."""
+
+    name = "groq"
+    url = "https://api.groq.com/openai/v1/chat/completions"
+    max_tokens = 8192
+
+
+# Model IDs change often. Override with LLM_MODEL when a default is retired.
+DEFAULT_MODELS = {
+    "openai": "gpt-4o-mini",
+    "claude": "claude-sonnet-4-20250514",
+    "gemini": "gemini-2.5-flash",
+    "groq": "openai/gpt-oss-120b",
+}
 
 
 class ClaudeProvider(HTTPProvider):
@@ -122,21 +150,19 @@ class ClaudeProvider(HTTPProvider):
 def select_provider(settings: Settings, output_schema: dict | None = None) -> Provider:
     from app.llm.mock import MockProvider
 
-    if settings.llm_provider == "openai" and settings.openai_api_key.get_secret_value():
-        return OpenAIProvider(
-            settings.openai_api_key.get_secret_value(),
-            settings.llm_model or "gpt-4o-mini",
-            settings.llm_timeout_seconds,
-            output_schema=output_schema,
-        )
-    if (
-        settings.llm_provider == "claude"
-        and settings.anthropic_api_key.get_secret_value()
-    ):
-        return ClaudeProvider(
-            settings.anthropic_api_key.get_secret_value(),
-            settings.llm_model or "claude-sonnet-4-20250514",
-            settings.llm_timeout_seconds,
-            output_schema=output_schema,
-        )
-    return MockProvider()
+    classes = {
+        "openai": (OpenAIProvider, settings.openai_api_key),
+        "claude": (ClaudeProvider, settings.anthropic_api_key),
+        "gemini": (GeminiProvider, settings.gemini_api_key),
+        "groq": (GroqProvider, settings.groq_api_key),
+    }
+    choice = classes.get(settings.llm_provider)
+    if choice is None or not choice[1].get_secret_value():
+        return MockProvider()
+    cls, key = choice
+    return cls(
+        key.get_secret_value(),
+        settings.llm_model or DEFAULT_MODELS[settings.llm_provider],
+        settings.llm_timeout_seconds,
+        output_schema=output_schema,
+    )

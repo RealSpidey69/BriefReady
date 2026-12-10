@@ -1214,6 +1214,29 @@ footer {
   font-weight: 650;
 }
 
+.plan-phase {
+  display: grid;
+  width: 100%;
+  gap: 10px;
+}
+
+.plan-phase-title {
+  margin: 8px 0 0;
+  font: 500 11px/1.4 var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.plan-owner {
+  margin-inline-start: 8px;
+  font: 500 9px/1.4 var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border: 1px solid currentColor;
+  padding: 2px 6px;
+  vertical-align: middle;
+}
+
 .research-panel {
   padding: 16px;
   margin-block-end: 20px;

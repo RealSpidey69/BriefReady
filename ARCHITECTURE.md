@@ -20,7 +20,7 @@ Capture stores the original request verbatim. The optional original machine tran
 
 Clarification adds immutable client-response source records. Accepted concrete answers update the associated item, with the user action recorded separately from approval. A brief includes placeholders for open decisions. Approval revalidates exact evidence and entailment before committing human approval events and the saved brief revision. Validation uses a snapshot and verifies freshness before an approved write. Editing or changing evidence invalidates brief approval.
 
-Planning uses only approved brief text that also appears literally in verified client quotations. Plan decisions are revision-bound and approved separately. Export includes only current approved milestones and criteria whose parent milestone is approved, if applicable.
+Planning uses the approved wording of evidence-linked brief fields; approval has already checked any rewording against the client's words. Steps keep the client's exact quote alongside the agreed wording, and custom plan wording cannot add dates or numbers. Plan decisions are revision-bound and approved separately. Export includes only current approved milestones and criteria whose parent milestone is approved, if applicable.
 
 ## Request and data boundaries
 

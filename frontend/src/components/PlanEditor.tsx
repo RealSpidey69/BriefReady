@@ -5,10 +5,17 @@ type Entry = {
   id: string;
   updated_at: string;
   approval_status: 'proposed' | 'approved' | 'rejected';
-  wording: 'default' | 'review';
+  wording: 'default' | 'review' | 'custom';
 };
+type Template = 'default' | 'review';
 
-type Milestone = Entry & { title: string; expected_output: string };
+type Milestone = Entry & {
+  title: string;
+  expected_output: string;
+  phase?: string;
+  owner?: 'team' | 'client';
+  client_quote?: string;
+};
 type Criterion = Entry & { text: string; milestone_id: string | null };
 export type Plan = {
   milestones: Milestone[];
@@ -24,25 +31,43 @@ function PlanItem({
   text,
   blocked,
   decide,
+  badge,
 }: {
   entry: Entry;
   title: string;
   text: string;
   blocked: boolean;
-  decide: (action: Action, wording?: Entry['wording']) => Promise<boolean>;
+  decide: (
+    action: Action,
+    wording?: Template,
+    custom?: string,
+  ) => Promise<boolean>;
+  badge?: string;
 }) {
-  const [wording, setWording] = useState<Entry['wording']>(entry.wording);
+  const [wording, setWording] = useState<Template>(
+    entry.wording === 'review' ? 'review' : 'default',
+  );
+  const [custom, setCustom] = useState('');
   const [editing, setEditing] = useState(false);
   return (
     <div className="plan-item">
-      <h5>{title}</h5>
+      <h5>
+        {title}
+        {badge && <span className="plan-owner">{badge}</span>}
+      </h5>
       <p>{text}</p>
       <span className="plan-entry-status">{entry.approval_status}</span>
       {editing ? (
         <form
           onSubmit={async (event) => {
             event.preventDefault();
-            if (await decide('edit', wording)) setEditing(false);
+            const ok = custom.trim()
+              ? await decide('edit', undefined, custom.trim())
+              : await decide('edit', wording);
+            if (ok) {
+              setCustom('');
+              setEditing(false);
+            }
           }}
         >
           <label>
@@ -50,13 +75,22 @@ function PlanItem({
             <select
               value={wording}
               disabled={blocked}
-              onChange={(event) =>
-                setWording(event.target.value as Entry['wording'])
-              }
+              onChange={(event) => setWording(event.target.value as Template)}
             >
               <option value="default">Delivery and verification</option>
               <option value="review">Review and demonstration</option>
             </select>
+          </label>
+          <label>
+            Or your own wording
+            <input
+              type="text"
+              value={custom}
+              maxLength={300}
+              disabled={blocked}
+              placeholder="No new dates or numbers"
+              onChange={(event) => setCustom(event.target.value)}
+            />
           </label>
           <div className="clarification-actions">
             <button className="button small" disabled={blocked}>
@@ -85,7 +119,8 @@ function PlanItem({
             className="text-button"
             disabled={blocked}
             onClick={() => {
-              setWording(entry.wording);
+              setWording(entry.wording === 'review' ? 'review' : 'default');
+              setCustom('');
               setEditing(true);
             }}
           >
@@ -154,12 +189,14 @@ export default function PlanEditor({
     kind: Kind,
     entry: Entry,
     action: Action,
-    wording?: Entry['wording'],
+    wording?: Template,
+    custom?: string,
   ) {
     return update(`${kind}/${entry.id}`, {
       action,
       revision: entry.updated_at,
       ...(wording ? { wording } : {}),
+      ...(custom ? { custom } : {}),
     });
   }
 
@@ -168,13 +205,22 @@ export default function PlanEditor({
       <PlanItem
         key={entry.id}
         entry={entry}
-        title="Acceptance criterion"
+        title={entry.milestone_id ? 'Acceptance check' : 'Project check'}
         text={entry.text}
         blocked={blocked}
-        decide={(action, wording) => decide('criteria', entry, action, wording)}
+        decide={(action, wording, custom) =>
+          decide('criteria', entry, action, wording, custom)
+        }
       />
     );
   }
+
+  const phases = plan
+    ? [...new Set(plan.milestones.map((entry) => entry.phase ?? 'Build'))]
+    : [];
+  const steps = new Map(
+    (plan?.milestones ?? []).map((entry, index) => [entry.id, index + 1]),
+  );
 
   return (
     <section className="plan-editor" aria-labelledby="plan-title">
@@ -199,26 +245,55 @@ export default function PlanEditor({
           </p>
           {plan.criteria.length === 0 && (
             <p>
-              No approved brief wording matches the client’s exact text. Refresh
-              the brief with verified wording to build a plan.
+              The approved brief has no confirmed decisions yet. Answer the
+              client’s questions, refresh and approve the brief, then propose
+              the plan again.
             </p>
           )}
-          {plan.milestones.map((entry) => (
-            <article className="plan-milestone" key={entry.id}>
-              <PlanItem
-                entry={entry}
-                title={entry.title}
-                text={entry.expected_output}
-                blocked={blocked}
-                decide={(action, wording) =>
-                  decide('milestones', entry, action, wording)
-                }
-              />
-              {plan.criteria
-                .filter((criterion) => criterion.milestone_id === entry.id)
-                .map(criterionCard)}
-            </article>
+          {phases.map((phase, phaseIndex) => (
+            <section
+              className="plan-phase"
+              key={phase}
+              aria-label={`Phase ${phaseIndex + 1}: ${phase}`}
+            >
+              <h5 className="plan-phase-title">
+                Phase {phaseIndex + 1} · {phase}
+              </h5>
+              {plan.milestones
+                .filter((entry) => (entry.phase ?? 'Build') === phase)
+                .map((entry) => (
+                  <article className="plan-milestone" key={entry.id}>
+                    <PlanItem
+                      entry={entry}
+                      title={`${steps.get(entry.id)}. ${entry.title}`}
+                      text={
+                        entry.client_quote &&
+                        entry.client_quote !== entry.expected_output
+                          ? `Agreed: ${entry.expected_output} (client said: “${entry.client_quote}”)`
+                          : `Client asked for: “${entry.expected_output}”`
+                      }
+                      badge={
+                        entry.owner === 'client' ? 'Client task' : undefined
+                      }
+                      blocked={blocked}
+                      decide={(action, wording, custom) =>
+                        decide('milestones', entry, action, wording, custom)
+                      }
+                    />
+                    {plan.criteria
+                      .filter(
+                        (criterion) => criterion.milestone_id === entry.id,
+                      )
+                      .map(criterionCard)}
+                  </article>
+                ))}
+            </section>
           ))}
+          {plan.criteria.some(
+            (criterion) => criterion.milestone_id === null,
+          ) && (
+            <h5 className="plan-phase-title">Checks for the whole project</h5>
+          )}
           {plan.criteria
             .filter((criterion) => criterion.milestone_id === null)
             .map(criterionCard)}

@@ -1,3 +1,4 @@
+import re
 from sqlite3 import Connection
 
 from app.schemas.domain import (
@@ -5,6 +6,7 @@ from app.schemas.domain import (
     ApprovalStatus,
     Brief,
     BriefField,
+    Item,
     Milestone,
     Session,
     now,
@@ -15,14 +17,109 @@ from app.services.storage import NotFoundError, Storage
 DONE_LABELS = {"definition of done", "acceptance criteria", "success criteria"}
 DEADLINE_LABELS = {"deadline", "delivery date", "launch date"}
 
+# Phases in delivery order. Every title below is a fixed template around the
+# item's own label; dates, amounts and scope come only from the client's quote.
+PHASES = ["Client inputs", "Design", "Build"]
+CLIENT_SPEAKER = re.compile(r"\b(?:I|we|I'll|we'll|my|our)\b", re.I)
+
+
+def _kind(label: str, item_type: str) -> str:
+    """Name what kind of plan entry a confirmed brief field becomes."""
+    text = f"{label} {item_type}".casefold()
+    if label in DEADLINE_LABELS or re.search(r"deadline|launch|timeline", text):
+        return "deadline"
+    if label in DONE_LABELS or re.search(r"acceptance|success criteria", text):
+        return "done"
+    if re.search(r"budget|cost|price", text):
+        return "budget"
+    if re.search(r"deliverable|scope", text) or label in {"website", "project scope"}:
+        return "deliverable"
+    if re.search(r"content|owner|asset|photo|image|copy", text) and not re.search(
+        r"management|cms", text
+    ):
+        return "inputs"
+    if re.search(r"style|design|look", text):
+        return "design"
+    if re.search(r"pages?\b|screens?\b", text):
+        return "pages"
+    return "feature"
+
+
+def _milestone(kind: str, label: str, quotation: str, wording: str) -> dict:
+    """Title, phase and owner for a milestone; review wording is a demo step."""
+    review = wording == "review"
+    name = label.strip()
+    thing = (
+        "the agreed scope"
+        if name.casefold() == "project scope"
+        else (f"the {name[0].lower()}{name[1:]}" if name else "the agreed scope")
+    )
+    if kind == "inputs":
+        # "Content owner" names a decision; the step is about the content.
+        what = re.sub(r"\s*owner$", "", name, flags=re.I).casefold() or "inputs"
+        client = bool(CLIENT_SPEAKER.search(quotation))
+        title = (
+            f"Confirm the {what} is ready"
+            if review
+            else f"Receive the {what} from the client"
+            if client
+            else f"Prepare the {what}"
+        )
+        return {
+            "title": title,
+            "phase": "Client inputs",
+            "owner": "client" if client else "team",
+        }
+    if kind == "design":
+        title = (
+            "Review the visual design with the client"
+            if review
+            else ("Agree the visual design")
+        )
+        return {"title": title, "phase": "Design", "owner": "team"}
+    if kind == "pages":
+        title = "Walk the client through the pages" if review else "Build the pages"
+        return {"title": title, "phase": "Build", "owner": "team"}
+    if kind == "deliverable":
+        title = f"Demonstrate {thing} to the client" if review else f"Create {thing}"
+        return {"title": title, "phase": "Build", "owner": "team"}
+    title = (
+        f"Demonstrate {name.casefold()} to the client"
+        if review
+        else (f"Add {name.casefold()}")
+    )
+    return {"title": title, "phase": "Build", "owner": "team"}
+
 
 def _scope_text(field: BriefField) -> str | None:
+    """The approved wording of an evidence-linked brief field.
+
+    Planning runs only on an approved brief, and approval re-checks edited
+    wording against the client's words (it must be supported and may not add
+    numbers or dates), so a validated rewording such as "Build a website" for
+    the quote "website" can be planned like the quote itself.
+    """
     value = (field.value or "").strip()
-    # The approved wording can narrow the source quotation. Only the literal
-    # overlap is portable into the plan, so edits cannot introduce dates.
-    if value and field.quotation and value in field.quotation:
+    if value and field.quotation:
         return value
     return None
+
+
+NUMBERS = re.compile(r"\d+(?:[.,:/-]\d+)*")
+MONTHS = re.compile(
+    r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|june?|july?|"
+    r"aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|"
+    r"monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|"
+    r"today|tonight|weeks?|months?|days?|years?)",
+    re.I,
+)
+
+
+def _invented(custom: str, *sources: str) -> list[str]:
+    """Numbers, dates or durations in custom wording that the sources lack."""
+    known = " ".join(sources).casefold()
+    found = NUMBERS.findall(custom) + MONTHS.findall(custom)
+    return [token for token in found if token.casefold() not in known]
 
 
 class PlanConflict(ValueError):
@@ -57,7 +154,13 @@ class Planner:
         ]
 
     def view(self, connection: Connection, brief: Brief) -> PlanView:
-        milestones = self._current(connection, brief, Milestone)
+        milestones = sorted(
+            self._current(connection, brief, Milestone),
+            key=lambda entry: (
+                PHASES.index(entry.phase) if entry.phase in PHASES else len(PHASES),
+                entry.position,
+            ),
+        )
         criteria = self._current(connection, brief, AcceptanceCriterion)
         milestone_status = {entry.id: entry.approval_status for entry in milestones}
         definition = [
@@ -88,7 +191,7 @@ class Planner:
             plan = self.view(connection, brief)
             if plan.milestones or plan.criteria:
                 return plan
-            for field in brief.fields or []:
+            for position, field in enumerate(brief.fields or []):
                 quotation = _scope_text(field)
                 if quotation is None:
                     continue
@@ -98,15 +201,20 @@ class Planner:
                     "brief_revision": brief.updated_at,
                     "scope_item_id": field.item_id,
                 }
-                label = field.label.strip().casefold()
-                standalone = label in DONE_LABELS or label in DEADLINE_LABELS
+                kind = self._field_kind(connection, field)
                 milestone = None
-                if not standalone:
+                # Deadlines, budgets and the definition of done are checks on
+                # the whole project, not work steps.
+                if kind not in ("deadline", "done", "budget"):
                     milestone = self.storage._write(
                         connection,
                         Milestone(
-                            title="Deliver confirmed scope",
                             expected_output=quotation,
+                            client_quote=field.quotation or quotation,
+                            position=position,
+                            **_milestone(
+                                kind, field.label, field.quotation or "", "default"
+                            ),
                             **common,
                         ),
                         insert=True,
@@ -116,7 +224,7 @@ class Planner:
                     connection,
                     AcceptanceCriterion(
                         milestone_id=milestone.id if milestone else None,
-                        text=self._criterion(label, quotation, "default"),
+                        text=self._criterion(kind, quotation, "default"),
                         **common,
                     ),
                     insert=True,
@@ -124,14 +232,33 @@ class Planner:
                 self.storage._audit(connection, criterion, "proposed", "system")
             return self.view(connection, brief)
 
-    def _criterion(self, label: str, quotation: str, wording: str) -> str:
-        if label in DEADLINE_LABELS:
+    def _field_kind(self, connection: Connection, field: BriefField) -> str:
+        try:
+            item_type = self.storage._get(connection, Item, field.item_id).type
+        except NotFoundError:
+            item_type = ""
+        return _kind(field.label.strip().casefold(), item_type)
+
+    def _criterion(self, kind: str, quotation: str, wording: str) -> str:
+        if kind == "budget":
+            verb = (
+                "Show the client the final cost against"
+                if wording == "review"
+                else "Check the final quote against"
+            )
+        elif kind == "inputs":
+            verb = (
+                "Record what was received for"
+                if wording == "review"
+                else "Confirm receipt of"
+            )
+        elif kind == "deadline":
             verb = (
                 "Check the delivery record against"
                 if wording == "review"
                 else "Verify delivery against"
             )
-        elif label in DONE_LABELS:
+        elif kind == "done":
             verb = (
                 "Record evidence for"
                 if wording == "review"
@@ -173,22 +300,43 @@ class Planner:
                 "reject": ApprovalStatus.REJECTED,
                 "edit": ApprovalStatus.PROPOSED,
             }[decision.action]
-            wording = decision.wording or entry.wording
-            # Rebuild from the quoted source even when approving an existing row.
-            content = (
-                {
-                    "title": "Review confirmed scope"
-                    if wording == "review"
-                    else "Deliver confirmed scope",
-                    "expected_output": quotation,
-                }
-                if isinstance(entry, Milestone)
-                else {
-                    "text": self._criterion(
-                        field.label.strip().casefold(), quotation, wording
+            kind = self._field_kind(connection, field)
+            client_words = field.quotation or ""
+            if decision.custom is not None:
+                custom = " ".join(decision.custom.split())
+                added = _invented(custom, quotation, client_words)
+                if added:
+                    raise PlanConflict(
+                        "Plan wording can't add dates, numbers or durations the "
+                        f"client didn't give: {', '.join(added)}."
                     )
-                }
-            )
+                wording = "custom"
+                content = (
+                    {"title": custom, "expected_output": quotation}
+                    if isinstance(entry, Milestone)
+                    else {"text": custom}
+                )
+            else:
+                wording = decision.wording or entry.wording
+                if wording == "custom":
+                    # Keep the reviewer's wording when approving or rejecting.
+                    content = (
+                        {"title": entry.title, "expected_output": quotation}
+                        if isinstance(entry, Milestone)
+                        else {"text": entry.text}
+                    )
+                else:
+                    # Rebuild from the approved wording, even when approving.
+                    content = (
+                        {
+                            **_milestone(kind, field.label, client_words, wording),
+                            "expected_output": quotation,
+                        }
+                        if isinstance(entry, Milestone)
+                        else {"text": self._criterion(kind, quotation, wording)}
+                    )
+            if isinstance(entry, Milestone):
+                content["client_quote"] = client_words or quotation
             updated = self.storage._write(
                 connection,
                 entry.model_copy(

@@ -12,10 +12,14 @@ export default function HealthStatus({
 }) {
   const [health, setHealth] = useState('checking');
   const [attempt, setAttempt] = useState(0);
+  const [slow, setSlow] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
-    const timer = setTimeout(() => controller.abort(), 5000);
+    // A free hosted backend sleeps when idle and can take up to a minute to
+    // wake, so wait longer and say what is happening after a few seconds.
+    const timer = setTimeout(() => controller.abort(), 75000);
+    const slowTimer = setTimeout(() => active && setSlow(true), 4000);
     async function check() {
       try {
         const response = await apiFetch('/health', {
@@ -47,12 +51,15 @@ export default function HealthStatus({
         if (active) setHealth('unavailable');
       } finally {
         clearTimeout(timer);
+        clearTimeout(slowTimer);
+        if (active) setSlow(false);
       }
     }
     void check();
     return () => {
       active = false;
       clearTimeout(timer);
+      clearTimeout(slowTimer);
       controller.abort();
     };
   }, [attempt, onVoiceEnabled, onProcessing]);
@@ -61,7 +68,9 @@ export default function HealthStatus({
       <p role="status">
         <span aria-hidden="true">{health === 'healthy' ? '●' : '○'} </span>
         {health === 'checking'
-          ? 'Checking connection…'
+          ? slow
+            ? 'Waking up the server. Free hosting can take up to a minute…'
+            : 'Checking connection…'
           : health === 'healthy'
             ? 'Backend and database are healthy'
             : 'Unable to reach a healthy backend'}

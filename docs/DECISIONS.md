@@ -102,3 +102,41 @@
 - Replay annotated single-prompt outputs with and without the real workflow gates. Report commitment coverage separately from unsupported commitments, and measure both question precision and recall.
 - Apply a bounded request body and fixed-window rate limits before API handlers, keep provider response limits on streaming reads, and return validation errors without echoing request values. Disable access logging in supplied run configurations. Use SQLite secure deletion in writable transactions.
 - Use a Vercel static build with a public API origin and a Render backend with an exact CORS origin. Persist SQLite on one Render disk. Keep the no-key local demo as the fallback.
+
+## Post-showcase: free providers and general analysis
+
+- Add Gemini and Groq as free-tier providers through their OpenAI-compatible chat endpoints, reusing the OpenAI adapter with a different URL. This avoids new SDKs and keeps one request and response contract. Default model names live in one table and can be overridden with `LLM_MODEL`, because free-tier model lists change often.
+- Replace the website-centred prompt with `analyse-v2`, which works for any project type and keeps the reference website example. Stated items get short exact quotes; Missing items are chosen for the project type.
+- Let the model propose one client question per Unclear or Missing item. Store it on the item as `suggested_question`, which is wording only and never evidence. Drop it unless it is one short plain question without links, markup or injection patterns. Clarification prefers it, then curated research wording, then the built-in table. Labels outside the table get a priority from keywords in the label.
+- Widen the offline mock so a demo without a key still finds common deliverables, features, budgets and relative deadlines. Plain statements are Confirmed; hedged, negated or approximate wording stays Unclear. The output for the reference sentence is unchanged.
+- Check a request item's exact quotation, not its label, during evidence validation. Labels such as "Payment method" name a category and rarely appear in the client's words, so label checks blocked approval of every correctly quoted item whose label was not a literal phrase from the request. This matches how answers were already checked (the submitted answer, not the label). Q still requires the exact quote, clause checks still catch negation and conflicting numbers, and edited brief wording is still checked as its own claim. The trade-off: a misleading label on a correct quote is no longer caught automatically, so the reviewer must read the label and quote together before approving.
+
+## Post-showcase: readable plan output
+
+- Name each plan step from a fixed template around its item label ("Create the online store", "Add payment method") and group steps into ordered phases: client inputs, design, build. Phase, position and owner are optional presentation fields on the existing milestone record, so older rows still load. Dates, amounts and scope still come only from the client's quotation.
+- Mark a content or asset step as the client's when the client's own answer speaks in the first person ("I will send the photos"). Treat budgets like deadlines and the definition of done: a check on the whole project, not a work step.
+- Make the exported brief a handoff: a confirmed/open count, unedited values shown as quotes, open decisions with the question to ask, the target date in the client's words, and approved steps numbered by phase. An approved brief can still have open decisions; the count makes that visible instead of hiding it.
+
+## Post-showcase: Windows setup and plain-language UI
+
+- Support Windows with `scripts/setup.ps1` and `scripts/dev.ps1` instead of requiring Make and Bash. The Makefile picks `.venv/Scripts` and `python` on Windows. Give the oversized pytest parameter a short ID so test names fit the Windows environment-variable limit.
+- Show plain-language labels in the workspace ("Supported, waiting for your approval", "Ask the client to be specific") and keep the score formula and Q/H/P(E) numbers behind "How the check works" and "Technical details". Reason codes map to sentences; unknown codes still appear. A low score caused only by missing approval is not shown as a second problem. Brief-approval errors give a plain reason and keep the codes in brackets.
+- Show the example walkthrough only while the example request is in the box; other requests get a short "What to do next" guide.
+
+## Post-showcase: answers that cover several decisions, and corrections
+
+- Split a verified answer into sentences and give each item only the sentence(s) that answer it, with exact offsets into the verbatim answer. Sentences matching the question asked stay with it; other open decisions can claim a sentence only if it matches their pattern (dates, amounts, page names, content suppliers, completion conditions, style words, or shared word stems for unfamiliar labels) and is not vague or hedged. If every sentence answers something else, the question stays open with a follow-up.
+- Update other open items an answer settles in the same transaction and close their questions, with an audit event per settled question. They stay proposed, so brief approval is still the human commitment step.
+- Allow corrections on answered questions: a specific corrected answer becomes a new verified client response and supersedes the item's quote, the earlier source stays (sources are append-only), an `answer_corrected` audit event links both, and approvals are invalidated. Reject, defer and vague corrections are refused before anything is written, so the earlier answer is never lost to an unclear change.
+
+## Post-showcase: free hosting and planning from approved wording
+
+- Deploy on free tiers: a Render free web service and a Vercel Hobby project. Free Render services cannot attach a disk, so SQLite lives in `/tmp` and resets on restart, redeploy or spin-down; this is acceptable for synthetic demos and documented. The health check waits up to 75 seconds and says the server is waking, because a sleeping free instance can take about a minute to respond.
+- Plan from the approved wording of any evidence-linked brief field, not only wording found literally inside the quote. Brief approval already validates edited wording against the client's words (unsupported wording and added numbers or dates are refused), so the plan inherits that check. Each step stores the client's exact quote next to the agreed wording.
+- Allow reviewers to type their own step or check wording. It returns the entry to proposed and is refused if it contains numbers, dates, weekdays or durations that are absent from the client's words and the agreed wording. Approving keeps custom wording instead of rebuilding the template.
+
+## Post-showcase: research-driven gaps, independent evaluation, dev dependencies
+
+- Let research add decisions the analysis missed. After analysis, each curated topic not covered by an existing item (same label, same decision kind, or shared word stem) becomes a Missing item from research with its curated question. Such items have no quote and can only become Confirmed through a verified client answer. Research also rewords open, unanswered questions that still use built-in wording. Each knowledge-base domain gained one or two decision topics analysis rarely produces (hosting and domain, maintenance, app-store publishing, existing brand assets, approval process, data privacy). Local research is enabled in `.env.example` and the free Render blueprint; live excerpts stay off by default.
+- Add an independent evaluation that runs any configured provider on ten new annotated cases and compares its raw output with the gated workflow, reporting supported output alongside unsupported commitments and refusals. Do not tune the mock to these cases; record its misses instead.
+- Update Vitest to 5.1.2 to clear the npm audit advisories (tinypool, @vitest/mocker). These were development-only; the production bundle was not affected.

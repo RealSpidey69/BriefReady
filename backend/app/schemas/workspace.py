@@ -4,6 +4,7 @@ from pydantic import BaseModel
 
 from app.schemas.analysis import AnalysisResult
 from app.schemas.brief import BriefView
+from app.schemas.clarification import AnsweredQuestion
 from app.schemas.domain import Question, SessionDetail
 from app.schemas.plan import PlanView
 from app.schemas.research import ResearchResult
@@ -19,6 +20,7 @@ class WorkspaceSnapshot(BaseModel):
     capture: SessionDetail
     analysis: AnalysisResult | None
     questions: list[Question] | None = None
+    answered: list[AnsweredQuestion] = []
     brief: BriefView | None = None
     plan: PlanView | None = None
     research: ResearchResult | None = None

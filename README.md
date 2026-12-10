@@ -4,9 +4,27 @@ BriefReady turns client requests into evidence-linked project proposals. Phase 5
 
 ## Requirements
 
-Python 3.11+ with venv, Node.js 22.12+ (or Node 24), npm, GNU Make, and Bash. Run commands from this repository root.
+Python 3.11+ with venv, Node.js 22.12+ (or Node 24) and npm. On macOS and Linux you also need GNU Make and Bash. On Windows, use the PowerShell scripts below; Make is optional. Run commands from this repository root.
 
-## Setup
+## Setup on Windows
+
+Keep the project in a short folder path such as `C:\dev\BriefReady`; very deep folders hit the Windows path limit during `npm ci` and `git`. Then, in PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\setup.ps1
+powershell -ExecutionPolicy Bypass -File scripts\dev.ps1
+```
+
+`setup.ps1` creates `.env` from `.env.example` if it is missing, creates `.venv`, installs the backend and the frontend. `dev.ps1` starts the backend on port 8004 and the frontend on http://localhost:3000; press Ctrl+C to stop both. Stop the app before running setup again, because a running frontend locks some installed files. Run the checks with:
+
+```powershell
+.venv\Scripts\python -m pytest backend/tests
+cd frontend; npm test; npm run lint; npm run build
+```
+
+If GNU Make is installed, the `make` targets below also work on Windows; the Makefile uses `.venv\Scripts` there.
+
+## Setup on macOS and Linux
 
 ```sh
 cp .env.example .env
@@ -134,9 +152,9 @@ curl --fail -X POST http://127.0.0.1:8004/sessions/SESSION_ID/questions/QUESTION
 curl --fail http://127.0.0.1:8004/sessions/SESSION_ID/brief/draft
 ```
 
-Generation returns open and deferred questions and the current items. A response returns those lists, the recorded answer, and a fresh validation diagnostic for the affected item. Accept and edit require nonblank text, up to 2,000 characters. Text is stored verbatim. Reject and defer accept an optional note, which stays outside verified evidence. Repeating the latest identical response returns the recorded answer. A different response on a closed question returns 409.
+Generation returns open and deferred questions and the current items. A response returns those lists, the recorded answer, and a fresh validation diagnostic for the affected item. Accept and edit require nonblank text, up to 2,000 characters. Text is stored verbatim. Reject and defer accept an optional note, which stays outside verified evidence. Repeating the latest identical response returns the recorded answer. To change an accepted answer, choose **Correct answer** under **Answered** (or send `edit` with the new text to the same question): the corrected answer becomes a new verified client response, the earlier one stays in the history, and the brief returns to draft. A correction must be a specific answer; reject, defer, or a vague correction on an answered question returns 409 and leaves the earlier answer in place.
 
-Concrete accepted and corrected answers update the linked item to Confirmed with exact offsets into a verified `client_response`. The item remains proposed and still requires human approval for validation to pass. Question wording, priorities, and ambiguity checks use deterministic English rules with a generic prompt for unfamiliar categories. The reviewer decides whether the submitted text accurately answers the question. The draft preview is read-only and marked `DRAFT - not approved`.
+Concrete accepted and corrected answers update the linked item to Confirmed with exact offsets into a verified `client_response`. The quote is only the sentence or sentences that answer that question. If the answer also settles other open decisions, for example “Home, About and Contact. Launch by 30 June 2027.” answering both pages and the deadline, those items are updated too with their own sentence, their questions close, and the workspace says which ones changed. Vague or hedged sentences never settle another decision, and a sentence that matches the question asked always stays with it. The item remains proposed and still requires human approval for validation to pass. Question wording, priorities, and ambiguity checks use deterministic English rules with a generic prompt for unfamiliar categories. The reviewer decides whether the submitted text accurately answers the question. The draft preview is read-only and marked `DRAFT - not approved`.
 
 ## Refine and approve a brief (Phase 5)
 
@@ -168,7 +186,7 @@ Set `BRIEFREADY_CHROMIUM` to a local Chromium executable to use it instead of do
 
 ## Plan execution (Phase 6)
 
-After approving a brief, select **Propose plan**. Each milestone includes an expected output and an acceptance check tied to the client’s exact wording. Confirmed deadlines and completion conditions are standalone checks. Use **Edit** to change an item’s wording style, then **Approve** or **Reject** each item.
+After approving a brief, select **Propose plan**. The plan groups numbered steps into phases (client inputs, design, build). Each step is named after what it delivers, such as “Create the online store” or “Add payment method”, shows the client’s exact words it comes from, and has its own acceptance check. Steps the client must do, such as sending content, are marked **Client task**. Confirmed deadlines, budgets and completion conditions are checks for the whole project rather than steps. Step names are fixed templates around the item label; dates, amounts and scope come only from the client’s words. Use **Edit** to switch a step to its review-and-demonstrate wording or to type your own wording, then **Approve** or **Reject** each item. Your own wording cannot add dates, numbers or durations that are not in the client’s words; editing returns the item to proposed.
 
 | Method and route under `/sessions/SESSION_ID` | Behavior |
 | --- | --- |
@@ -178,13 +196,13 @@ After approving a brief, select **Propose plan**. Each milestone includes an exp
 
 Send `{"action":"approve","revision":"ENTRY_UPDATED_AT"}` for approval. Other actions are `reject` and `edit`. Edit also requires `"wording":"default"` or `"wording":"review"`; saving it returns the entry to proposed. Use the entry’s returned `updated_at`. An outdated decision or a brief that needs approval returns 409.
 
-The plan copies scope only when the approved field wording occurs verbatim in its client quotation. Restore the client’s wording if a paraphrased field is omitted. Dates come from those same passages. The final brief exports approved milestones and ends with the approved definition of done. A linked criterion requires both its own approval and its milestone’s approval. If the brief changes, propose a plan for the new approved revision.
+The plan uses each confirmed field’s approved wording, including a rewording such as “Build a website” for the client’s “website”. Brief approval checks edited wording against the client’s words first and refuses wording that is unsupported or adds a date or number, so the plan never contains scope the client did not give. Where the wording differs, the plan and export show both the agreed wording and the client’s exact words. The exported brief shows how many decisions are confirmed, quotes the client’s words, lists open decisions with the question to ask, gives the client’s target date in their own words, lists approved steps by phase, and ends with the approved definition of done. A linked criterion requires both its own approval and its milestone’s approval. If the brief changes, propose a plan for the new approved revision.
 
 ## Use optional research (Phase 7)
 
-Set `RESEARCH_ENABLED=true` in `.env` and restart the backend. Analyse a request, then choose **Find research suggestions**. The panel shows a curated checklist and public reference for the matching domain. Run research before **Generate questions** to use its curated wording for applicable open decisions. Existing questions retain their wording.
+Research is on in `.env.example` (`RESEARCH_ENABLED=true`); it uses only the local library. Analyse a request, then choose **Find research suggestions**. The panel shows a curated checklist and public reference for the matching domain. Topics the analysis missed, such as hosting and domain for a website or app-store publishing for an app, are added as **Missing** open decisions with a question to ask, and the panel lists them. They carry no client evidence, so they become Confirmed only from a verified client answer. Curated wording also replaces the built-in wording of open questions that have not been answered or reworded, unless a live provider already proposed request-specific wording for that item.
 
-The local library in `backend/data/kb/` covers web development, mobile apps, branding/design, data/ML, and content writing. Domain matching and NumPy ranking run locally. The stored result has source type `research`. Verified client quotations and answers supply evidence for the brief and plan.
+The local library in `backend/data/kb/` covers web development (including online stores), mobile apps, branding/design, data/ML, and content writing. Domain matching and NumPy ranking run locally. The stored result has source type `research`. Verified client quotations and answers supply evidence for the brief and plan.
 
 For optional live excerpts, install the extra and set `RESEARCH_WEB_ENABLED=true` alongside the main flag:
 
@@ -222,20 +240,33 @@ The check uses axe across capture, clarification, brief editing, and planning. W
 
 ## AI configuration
 
-Default `LLM_PROVIDER=mock` makes no external calls. To use a live provider, set server-side `.env` values and restart the backend:
+Default `LLM_PROVIDER=mock` makes no external calls. It uses offline demo rules that recognise common deliverables (website, online store, app, logo), features (payments such as UPI, ordering, booking slots, mobile support, logins, integrations), budgets and deadlines. For full analysis of any request, use a live provider. Gemini and Groq have free, rate-limited tiers; OpenAI and Claude are paid. Set server-side `.env` values and restart the backend:
 
 | Setting | Behavior |
 | --- | --- |
-| `LLM_PROVIDER` | `mock`, `openai`, or `claude`; unknown values fail configuration validation |
-| `OPENAI_API_KEY` | Required for OpenAI; missing key selects mock |
-| `ANTHROPIC_API_KEY` | Required for Claude; missing key selects mock |
-| `LLM_MODEL` | Optional override; defaults to `gpt-4o-mini` or `claude-sonnet-4-20250514` |
+| `LLM_PROVIDER` | `mock`, `gemini`, `groq`, `openai`, or `claude`; unknown values fail configuration validation |
+| `GEMINI_API_KEY` | Google AI Studio key for Gemini (free tier); missing key selects mock |
+| `GROQ_API_KEY` | GroqCloud key (free tier); missing key selects mock |
+| `OPENAI_API_KEY` | Required for OpenAI (paid); missing key selects mock |
+| `ANTHROPIC_API_KEY` | Required for Claude (paid); missing key selects mock |
+| `LLM_MODEL` | Optional override. Defaults: `gemini-2.5-flash`, `openai/gpt-oss-120b` (Groq), `gpt-4o-mini`, `claude-sonnet-4-20250514`. Model names and free-tier limits change, so check the provider's current list if a default stops working |
 | `LLM_TIMEOUT_SECONDS` | Per-request timeout, default 30 seconds |
 | `ANALYSIS_MAX_CHARS` | Capture/analysis input limit, default 20,000 characters |
 
-Live analysis sends the original client request to the selected AI provider. Keys stay on the server and are never included in prompts or responses. OpenAI uses JSON mode; Claude uses a forced structured-output tool with no executable tool action. Both responses pass the same Pydantic schema. Invalid JSON/schema is retried once; a second failure returns `needs_review` with `model_schema_invalid`. Network, authentication, refusal, truncation, and invalid provider-envelope failures return `provider_unavailable`, with no fabricated fallback content. The response always identifies the provider actually used.
+Free-tier example:
 
-Versioned prompts live under `backend/app/llm/prompts/` and are included in Python package data. User text is JSON-escaped within delimiters and explicitly declared untrusted data. Tests forbid real HTTP calls: provider contracts use mock transports, and analysis uses deterministic/scripted mocks. Live provider quality and credentials have not been verified. The mock supports a narrow English website demo; unfamiliar requests remain conservative proposals, not comprehensive NLP analysis.
+```dotenv
+LLM_PROVIDER=gemini
+GEMINI_API_KEY=your-key-from-google-ai-studio
+```
+
+Gemini and Groq are called through their OpenAI-compatible chat endpoints with JSON mode. Free tiers have per-minute and per-day request limits; when a limit is hit, analysis returns `provider_unavailable` and can be retried. Check each provider's free-tier terms for how request data is used, and use synthetic or non-sensitive client text in demos.
+
+The analysis prompt (`analyse-v2`) works for any project type. It extracts stated requirements as Confirmed or Unclear with short exact quotes, adds Missing decisions that matter for that kind of project, and proposes one client question for each open item. Proposed questions are wording only: they never count as evidence. The server drops any question that is not a single plain question, and the clarification step falls back to its built-in wording.
+
+Live analysis sends the original client request to the selected AI provider. Keys stay on the server and are never included in prompts or responses. OpenAI, Gemini and Groq use JSON mode; Claude uses a forced structured-output tool with no executable tool action. Both responses pass the same Pydantic schema. Invalid JSON/schema is retried once; a second failure returns `needs_review` with `model_schema_invalid`. Network, authentication, refusal, truncation, and invalid provider-envelope failures return `provider_unavailable`, with no fabricated fallback content. The response always identifies the provider actually used.
+
+Versioned prompts live under `backend/app/llm/prompts/` and are included in Python package data. User text is JSON-escaped within delimiters and explicitly declared untrusted data. Tests forbid real HTTP calls: provider contracts use mock transports, and analysis uses deterministic/scripted mocks. Live provider quality and credentials have not been verified. The mock uses fixed English patterns; unfamiliar requests remain conservative proposals, not comprehensive NLP analysis.
 
 ## Storage and invariants
 
@@ -295,16 +326,24 @@ Reload the same tab to continue with saved questions, research, brief, and plan.
 
 Choose **Download brief** to save a Markdown handoff with its draft or approved status, unresolved decisions, and any approved plan entries. For a short live demo, approve a plan entry, reload the tab, then open the history and download the brief.
 
-## Deploy the demo
+## Deploy the demo (free tiers)
 
-The repository contains a [Render Blueprint](render.yaml) and [Vercel frontend configuration](frontend/vercel.json). The Render Blueprint provisions one paid backend instance and a persistent disk for SQLite. The local demo above is available without hosting.
+The repository contains a [Render Blueprint](render.yaml) for the backend and a [Vercel configuration](frontend/vercel.json) for the frontend. Both use free tiers: a Render free web service and a Vercel Hobby project. The local demo above needs no hosting.
 
-1. Connect the repository to a Vercel project and set its root directory to `frontend` and Node.js to 22.x. Note the project’s production HTTPS origin.
-2. Create a Render Blueprint from the repository. For `FRONTEND_ORIGIN`, enter the exact Vercel origin with no path or trailing slash. The blueprint stores SQLite under `/var/data`. Use `/health` to verify the API starts.
+Free-tier trade-offs to know before a demo:
+
+- **The backend sleeps.** A Render free web service spins down after 15 minutes without traffic, and the first request afterwards can take up to about a minute. The page shows “Waking up the server…” while it waits. Open the app a minute before presenting.
+- **Data does not persist.** Free Render services have no persistent disk, so the SQLite file lives in temporary storage and is wiped on restart, redeploy or spin-down. Sessions from an earlier visit may be gone; start a new one. Use synthetic text only.
+- **Hobby is for non-commercial use.** Vercel's Hobby plan is free for personal, non-commercial projects and pauses if its usage limits are exceeded.
+
+Steps:
+
+1. Connect the repository to a Vercel project, set its root directory to `frontend` and Node.js to 22.x, and keep the Hobby plan. Note the project’s production HTTPS origin.
+2. Create a Render Blueprint from the repository; it uses `plan: free`. For `FRONTEND_ORIGIN`, enter the exact Vercel origin with no path or trailing slash. Optionally set `LLM_PROVIDER` to `gemini` or `groq` and add that key in the Render dashboard for free-tier AI analysis. Use `/health` to verify the API starts.
 3. In Vercel, set `VITE_API_BASE_URL` to the Render backend HTTPS origin. Rebuild the frontend when the URL changes.
 4. Open the deployed frontend and run the synthetic demo. Confirm that it shows a healthy backend and that a copied brief contains only approved plan entries.
 
-Only the public API origin belongs in Vercel variables. Provider secrets, if explicitly configured, belong on the backend. The sample Blueprint uses the mock provider. Its rate limits apply to a single backend process.
+Only the public API origin belongs in Vercel variables. Provider secrets, if configured, belong on the backend. Rate limits apply to the single backend process. For data that must survive restarts, a paid instance with a persistent disk (or a hosted database) is needed; that is outside the free demo.
 
 ## Contributing
 

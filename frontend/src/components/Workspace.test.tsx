@@ -95,7 +95,11 @@ describe('analysis workspace', () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(question.text)).not.toBeInTheDocument();
     expect(screen.getByText('“Home and About.”')).toBeInTheDocument();
-    expect(screen.getByText('human approval required')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Not approved yet. Approve it when you build the brief.',
+      ),
+    ).toBeInTheDocument();
     expect(JSON.parse(fetcher.mock.calls[4][1].body)).toEqual({
       action: 'accept',
       text: 'Home and About.',
@@ -133,7 +137,9 @@ describe('analysis workspace', () => {
     await screen.findByText('Your initial analysis');
     fireEvent.click(screen.getByRole('button', { name: 'Validate evidence' }));
     expect(
-      await screen.findByText('human approval required'),
+      await screen.findByText(
+        'Not approved yet. Approve it when you build the brief.',
+      ),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/Illustrative diagnostic, not a validated probability/),
@@ -141,6 +147,13 @@ describe('analysis workspace', () => {
     expect(
       screen.getByText(/Diagnostic 0.00 \/ threshold 0.90/),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText('Supported, waiting for your approval'),
+    ).toBeInTheDocument();
+    // The score detail is tucked away; the plain reason is shown instead.
+    expect(
+      screen.queryByText('The evidence check score is too low.'),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Approve' }),
     ).not.toBeInTheDocument();
@@ -166,13 +179,13 @@ describe('analysis workspace', () => {
       '  Build a modern website quickly.\n',
     );
     expect(input).toHaveAttribute('readonly');
-    expect(screen.getByText('LOCAL MOCK')).toBeInTheDocument();
+    expect(screen.getByText('OFFLINE DEMO')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Missing 1' }));
     expect(
       screen.queryByRole('heading', { name: 'Website' }),
     ).not.toBeInTheDocument();
     expect(
-      screen.getByText('No source evidence. To be confirmed.'),
+      screen.getByText('The client hasn’t said. To be confirmed.'),
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Delete session' }));
     await waitFor(() => expect(input).toHaveValue(''));
@@ -220,5 +233,18 @@ describe('analysis workspace', () => {
       'could not be deleted',
     );
     expect(screen.getByText('Your initial analysis')).toBeInTheDocument();
+  });
+
+  it('shows the example walkthrough only while the example is in use', () => {
+    render(<Workspace exampleVersion={1} />);
+    expect(screen.getByText('Demo walkthrough')).toBeInTheDocument();
+    fireEvent.change(
+      screen.getByPlaceholderText(/Build a modern website quickly/),
+      {
+        target: { value: 'Design a logo for my tea brand.' },
+      },
+    );
+    expect(screen.queryByText('Demo walkthrough')).not.toBeInTheDocument();
+    expect(screen.getByText('What to do next')).toBeInTheDocument();
   });
 });

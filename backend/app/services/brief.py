@@ -10,15 +10,30 @@ from app.schemas.domain import (
     ChecklistEntry,
     Classification,
     Item,
+    Question,
     Session,
     SourceType,
     now,
 )
 from app.services.export_text import inline_text
-from app.services.plan import Planner
+from app.services.plan import DEADLINE_LABELS, Planner
 from app.services.storage import NotFoundError, Storage
 
 PENDING = "To be confirmed"
+WHY = {
+    "conflicting_client_evidence": "another client message seems to disagree.",
+    "support_not_entailed": "the client's words don't clearly say this.",
+    "quotation_not_found": "the quote isn't in the client's words.",
+    "source_offsets_mismatch": "the quote no longer matches the source.",
+}
+
+
+def _why(reasons: list[str]) -> str:
+    """The first plain-language reason an approval check failed."""
+    return next(
+        (WHY[reason] for reason in reasons if reason in WHY),
+        "the evidence check did not pass.",
+    )
 
 
 class BriefConflict(ValueError):
@@ -253,8 +268,10 @@ class BriefService:
                 )
                 if check.status != "pass":
                     raise BriefConflict(
-                        f"Evidence needs review for {field.label}. "
-                        f"{', '.join(check.reasons)}."
+                        f"Can't approve “{field.label}” yet: "
+                        f"{_why(check.reasons)} Edit the wording to match what "
+                        f"the client said, or ask the client. "
+                        f"(Codes: {', '.join(check.reasons)}.)"
                     )
 
         with self.storage.transaction() as connection:
@@ -299,27 +316,57 @@ class BriefService:
                 if brief.approval_status == ApprovalStatus.APPROVED
                 else None
             )
+            asks = {
+                question.item_id: question.text
+                for question in self.storage._list(connection, Question, session_id)
+                if question.status in ("open", "deferred")
+            }
 
         def literal(text: str) -> str:
             return inline_text(text, markdown=markdown)
 
+        def heading(text: str, level: int = 2) -> str:
+            return f"{'#' * level} {text}" if markdown else text
+
+        def bullet(text: str) -> str:
+            return f"- {text}" if markdown else text
+
+        def shown(field) -> str:
+            # Unedited values are the client's own words, so show them quoted.
+            if field.quotation and field.value == field.quotation:
+                return f"“{literal(field.value)}”"
+            return literal(field.value or PENDING)
+
+        confirmed = [field for field in view.fields if field.quotation]
+        pending = [field for field in view.fields if not field.quotation]
         lines = [
-            "# Project brief" if markdown else "Project brief",
+            heading("Project brief", 1),
             view.status,
+            f"{len(confirmed)} of {len(view.fields)} decisions confirmed, "
+            f"{len(pending)} still open.",
             "",
             *[
-                f"{'- ' if markdown else ''}{literal(field.label)}: "
-                f"{literal(field.value or PENDING)}"
+                bullet(f"{literal(field.label)}: {shown(field)}")
                 for field in view.fields
             ],
             "",
-            "## Deliverables checklist" if markdown else "Deliverables checklist",
+            heading("Deliverables checklist"),
             *[
                 f"{'- ' if markdown else ''}[{'x' if entry.checked else ' '}] "
                 f"{literal(entry.label)}{'' if entry.checked else f' — {PENDING}'}"
                 for entry in view.checklist
             ],
         ]
+        if pending:
+            lines.extend(("", heading("Open decisions to settle with the client")))
+            for field in pending:
+                ask = asks.get(field.item_id)
+                lines.append(
+                    bullet(
+                        f"{literal(field.label)}"
+                        + (f" — ask: {literal(ask)}" if ask else "")
+                    )
+                )
         milestones = (
             [
                 entry
@@ -330,16 +377,33 @@ class BriefService:
             else []
         )
         if milestones:
-            lines.extend(
+            lines.extend(("", heading("Milestones")))
+            target = next(
                 (
-                    "",
-                    "## Milestones" if markdown else "Milestones",
-                    *(
-                        f"- {literal(entry.title)}: {literal(entry.expected_output)}"
-                        for entry in milestones
-                    ),
-                )
+                    field.quotation
+                    for field in confirmed
+                    if field.label.strip().casefold() in DEADLINE_LABELS
+                ),
+                None,
             )
+            if target:
+                lines.append(f"Target date, in the client's words: “{literal(target)}”")
+            step = 0
+            for phase in dict.fromkeys(entry.phase for entry in milestones):
+                lines.extend(("", heading(phase, 3)))
+                for entry in milestones:
+                    if entry.phase != phase:
+                        continue
+                    step += 1
+                    owner = " (client)" if entry.owner == "client" else ""
+                    quote = entry.client_quote or entry.expected_output
+                    agreed = (
+                        f"agreed: {literal(entry.expected_output)} "
+                        f"(client said: “{literal(quote)}”)"
+                        if quote != entry.expected_output
+                        else f"client asked for: “{literal(quote)}”"
+                    )
+                    lines.append(f"{step}. {literal(entry.title)}{owner} — {agreed}")
         done = (
             [f"- {literal(entry.text)}" for entry in plan.approved_definition_of_done]
             if plan
@@ -348,7 +412,7 @@ class BriefService:
         lines.extend(
             (
                 "",
-                "## Definition of done" if markdown else "Definition of done",
+                heading("Definition of done"),
                 *(done or [PENDING]),
             )
         )

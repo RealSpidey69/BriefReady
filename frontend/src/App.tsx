@@ -14,7 +14,7 @@ const faqs = [
   ],
   [
     'Where is my request processed?',
-    'The default mock provider runs locally. If the server is configured with OpenAI or Claude, your request is sent to that provider. The analysis identifies which provider was used.',
+    'By default, analysis runs locally with offline demo rules. If the server is configured with Google Gemini, Groq, OpenAI or Claude, your request is sent to that provider. The analysis identifies which provider was used.',
   ],
   [
     'Can I generate an approved brief yet?',
@@ -141,7 +141,7 @@ export default function App() {
                 {[
                   ['✓', 'Website', '“website”', 'Confirmed'],
                   ['?', 'Visual style', '“modern”', 'Unclear'],
-                  ['–', 'Page list', 'No source evidence', 'Missing'],
+                  ['–', 'Page list', 'Not stated yet', 'Missing'],
                 ].map(([symbol, label, quote, status]) => (
                   <div className="sample-row" key={label}>
                     <span className="status-symbol" aria-hidden="true">

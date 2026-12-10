@@ -84,6 +84,8 @@ class Item(Approvable):
     proposed_quotation: str | None = None
     quote_valid: bool | None = None
     clarification_claim: Text | None = None
+    # AI-proposed wording for the client question; never evidence.
+    suggested_question: Text | None = None
 
     @model_validator(mode="after")
     def evidence_shape(self) -> Self:
@@ -150,6 +152,14 @@ class PlanEntry(Approvable):
 class Milestone(PlanEntry):
     title: Text
     expected_output: str = ""
+    # Presentation only: which phase the step belongs to, its order, and who
+    # does it. Older rows default to one team-owned build phase.
+    phase: str = "Build"
+    position: int = Field(default=0, ge=0)
+    owner: str = Field(default="team", pattern="^(team|client)$")
+    # The client's exact words behind the step; expected_output holds the
+    # approved brief wording, which may be a validated rewording of them.
+    client_quote: str = ""
 
 
 class AcceptanceCriterion(PlanEntry):

@@ -5,12 +5,41 @@ from sqlite3 import Connection
 from pydantic import ValidationError
 
 from app.evidence.retriever import MockEmbedder, cosine_similarity
-from app.schemas.domain import Session, SourceDocument, SourceType
-from app.schemas.research import KnowledgeEntry, ResearchReference, ResearchResult
+from app.schemas.domain import (
+    Classification,
+    Item,
+    Session,
+    SourceDocument,
+    SourceType,
+)
+from app.schemas.research import (
+    KnowledgeEntry,
+    ResearchReference,
+    ResearchResult,
+    ResearchTopic,
+)
+from app.services.answers import decision_kind
 from app.services.research_web import fetch_reference
 from app.services.storage import Storage
 
 KB_PATH = Path(__file__).resolve().parents[2] / "data" / "kb"
+
+
+def _words(label: str) -> set[str]:
+    return {word[:5] for word in re.findall(r"[a-z]{4,}", label.casefold())}
+
+
+def covered(topic: ResearchTopic, labels: list[str]) -> bool:
+    """Whether an existing decision already covers a research topic."""
+    kind = decision_kind(topic.item_label)
+    for label in labels:
+        if label.casefold() == topic.item_label.casefold():
+            return True
+        if kind is not None and decision_kind(label) == kind:
+            return True
+        if _words(label) & _words(topic.item_label):
+            return True
+    return False
 
 
 class Researcher:
@@ -74,6 +103,8 @@ class Researcher:
                     result.web_status = "available"
                 except (ImportError, OSError, ValueError):
                     result.web_status = "unavailable"
+        # Decisions are added only to an analysed session, alongside its items.
+        analysed = self.storage.get_analysis(session_id) is not None
         with self.storage.transaction() as connection:
             self.storage._get(connection, Session, session_id)
             if self._latest(connection, session_id) != result:
@@ -82,12 +113,51 @@ class Researcher:
                     SourceDocument(
                         session_id=session_id,
                         source_type=SourceType.RESEARCH,
-                        text=result.model_dump_json(),
+                        text=result.model_dump_json(exclude={"added_decisions"}),
                     ),
                     insert=True,
                 )
                 self.storage._audit(connection, source, "research_recorded", "system")
+            if entry and analysed:
+                result.added_decisions = self._add_decisions(
+                    connection, session_id, entry
+                )
         return result
+
+    def _add_decisions(
+        self, connection: Connection, session_id: str, entry: KnowledgeEntry
+    ) -> list[str]:
+        """Add research topics the analysis missed as open decisions.
+
+        They are Missing items from research: they carry no client evidence,
+        so only a verified client answer can make them Confirmed scope.
+        """
+        labels = [
+            item.label for item in self.storage._list(connection, Item, session_id)
+        ]
+        added = []
+        for topic in entry.topics:
+            if covered(topic, labels):
+                continue
+            label = topic.item_label[:1].upper() + topic.item_label[1:]
+            item = self.storage._write(
+                connection,
+                Item(
+                    session_id=session_id,
+                    type="decision",
+                    label=label,
+                    classification=Classification.MISSING,
+                    source_type=SourceType.RESEARCH,
+                    needs_review=True,
+                    review_reasons=["research_suggested", "decision_unresolved"],
+                    suggested_question=topic.question,
+                ),
+                insert=True,
+            )
+            self.storage._audit(connection, item, "research_decision_added", "system")
+            labels.append(label)
+            added.append(label)
+        return added
 
     def question_hints(self, connection: Connection, session_id: str) -> dict[str, str]:
         latest = self._latest(connection, session_id)

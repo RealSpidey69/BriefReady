@@ -67,8 +67,10 @@ def test_golden_clarification_loop(tmp_path):
         accepted = respond(pages, "accept", exact)
         page_item = item(accepted, "Pages")
         assert page_item["classification"] == "Confirmed"
-        assert page_item["quotation"] == exact
-        assert page_item["start"] == 0 and page_item["end"] == len(exact)
+        # The quote is the answering sentence, with exact offsets into the
+        # verbatim answer; surrounding whitespace is not part of it.
+        assert page_item["quotation"] == exact.strip()
+        assert page_item["start"] == 2 and page_item["end"] == 2 + len(exact.strip())
         assert (
             page_item["source_document_id"] == accepted["answer"]["source_document_id"]
         )
@@ -79,7 +81,7 @@ def test_golden_clarification_loop(tmp_path):
         assert accepted["evidence"]["status"] == "needs_review"
         assert pages not in {q["id"] for q in accepted["questions"]}
         assert respond(pages, "accept", exact)["answer"] == accepted["answer"]
-        assert draft()["Pages"] == exact
+        assert draft()["Pages"] == exact.strip()
 
         edited = respond(deadline, "edit", "Launch by 30 June 2027.")
         assert item(edited, "Deadline")["classification"] == "Confirmed"

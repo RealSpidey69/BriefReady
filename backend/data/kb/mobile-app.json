@@ -24,6 +24,11 @@
       "item_label": "deadline",
       "title": "Release timing",
       "question": "When should the first release be ready for review or submission?"
+    },
+    {
+      "item_label": "app store publishing",
+      "title": "Store publishing",
+      "question": "Should we publish to the app stores under your developer accounts, or set those accounts up for you?"
     }
   ]
 }
