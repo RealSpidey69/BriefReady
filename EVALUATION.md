@@ -48,9 +48,35 @@ Measured on 2026-12-10 with the offline mock provider:
 
 What this shows and does not show:
 
-- The offline rules find about half of what clients state and raise most missing decisions. A live provider is expected to find more; that has **not been measured** here because no provider key was available in this environment.
-- The raw and workflow columns barely differ because the mock is already conservative, so the gates have little to remove. The comparison becomes meaningful with a live provider, whose raw output can confirm vague or injected wording.
+- The offline rules find about half of what clients state and raise most missing decisions. The Groq results below show how much a live model adds.
+- The raw and workflow columns barely differ because the mock is already conservative, so the gates have little to remove. The Groq run below is where the gates matter.
 - Both paths committed one unsupported item: the mock confirms “Budget 20k tak” (Hindi for “up to 20k”) as an exact budget, and the workflow approved it. The approximation word is not English, so neither the mock nor the offline evidence checker recognises it. It is reported rather than patched, because changing the rules to fit an evaluation case would make the case no longer independent.
 - Approval was refused in five cases. Three are correct refusals (a vague request, an embedded instruction, and a contradictory date). In the blog and clinic cases the mock confirmed nothing to approve, which is a coverage limit of the offline rules.
 - Ten hand-annotated cases are a sanity check, not a benchmark. Annotation is by one author, and phrase matching is approximate.
+
+### Live run: Groq free tier
+
+Measured on 2026-12-11 with Groq (`openai/gpt-oss-120b`, free tier) on the same ten cases. Evidence checking still used the offline checker (`EVIDENCE_BACKEND=mock`). The free tier allows 8,000 tokens per minute, so the run paused about 35 seconds between cases; there were no provider failures.
+
+| Measured quantity | Raw Groq output | Groq in the BriefReady workflow |
+| --- | ---: | ---: |
+| Stated requirements found | 32/32 (100%) | 31/32 (96.9%) |
+| Found with the expected label | 29/32 (90.6%) | 30/32 (93.8%) |
+| Missing decisions raised | 23/29 (79.3%) | 23/29 (79.3%) |
+| Supported commitments | 34 | 29 |
+| Commitments scored unsupported | 5/39 (12.8%) | 3/32 (9.4%) |
+| Brief approval refused | n/a | 2/10 cases |
+
+What this shows:
+
+- A live model finds nearly everything the client stated (32/32, against 18/32 for the offline rules), so the analysis step stops being the bottleneck.
+- The workflow removed unsupported commitments that raw output kept. In the embedded-instruction case raw Groq output committed two unsupported items; the workflow flagged the injection and refused to approve that brief.
+- Re-checking the three commitments the workflow scored unsupported showed:
+  - **Negated app — scoring artifact, not an error.** Groq recorded “No Mobile App: We do not need a mobile app”, which is accurate. The scorer counts any quote overlapping “mobile app” as unsupported. Corrected count: **2 of 32**.
+  - **Hinglish budget — real miss.** “Budget 20k tak” (“up to 20k”) was approved as an exact budget. The offline rules make the same mistake: neither the prompt nor the offline checker recognises non-English words for “about” or “up to”.
+  - **Changed date — real miss.** “Ready by 1 June 2027. Actually, the launch is 15 July 2027 now.” Both dates were approved as separate fields, so the cancelled date slipped through. The offline checker does not notice when a later sentence replaces an earlier one.
+- The other refusal was the dental-clinic case. The saved results record only that approval returned 409, not which field the checker rejected, so the cause has not been confirmed.
+- Ten hand-annotated cases from one author, scored by approximate phrase matching, are a sanity check rather than a benchmark. Re-running can give slightly different numbers because model output varies between calls.
+
+To repeat the run, put `GROQ_API_KEY` in `.env` and run `make eval-independent PROVIDER=groq` (or `python backend/eval/independent.py --provider groq`). On the free tier, run it when no other Groq requests are in flight; if later cases fail with rate-limit errors, wait a minute and run again.
 
