@@ -11,6 +11,7 @@ import VoiceCapture from './VoiceCapture';
 import Clarification, {
   type AnswerAction,
   type Draft,
+  type Answered,
   type Question,
 } from './Clarification';
 
@@ -48,6 +49,7 @@ type Snapshot = {
   };
   analysis: Analysis | null;
   questions: Question[] | null;
+  answered?: Answered[];
   brief: Brief | null;
   plan: Plan | null;
   research: Research | null;
@@ -55,6 +57,7 @@ type Snapshot = {
 type ClarificationState = {
   questions: Question[];
   items: Item[];
+  answered?: Answered[];
 };
 type EvidenceCheck = {
   item_id: string;
@@ -134,6 +137,11 @@ async function request<T>(
       throw new Error(
         'This session is no longer available. Delete the local session to start again.',
       );
+    if (response.status === 409) {
+      // Conflicts carry a plain explanation from the server.
+      const problem = await response.json().catch(() => null);
+      if (typeof problem?.detail === 'string') throw new Error(problem.detail);
+    }
     throw new Error('The request could not be completed. Please try again.');
   }
   onResponse?.(response);
@@ -168,6 +176,8 @@ export default function Workspace({
   const [error, setError] = useState('');
   const [clarifying, setClarifying] = useState(false);
   const [questions, setQuestions] = useState<Question[] | null>(null);
+  const [answered, setAnswered] = useState<Answered[]>([]);
+  const [answerNotice, setAnswerNotice] = useState('');
   const [draft, setDraft] = useState<Draft | null>(null);
   const [filter, setFilter] = useState('All');
   const [editingBrief, setEditingBrief] = useState(false);
@@ -216,6 +226,7 @@ export default function Workspace({
         setSessionId(snapshot.capture.session.id);
         setResult(snapshot.analysis);
         setQuestions(snapshot.questions);
+        setAnswered(snapshot.answered ?? []);
         setInitialBrief(snapshot.brief);
         setInitialPlan(snapshot.plan);
         setInitialResearch(snapshot.research);
@@ -314,6 +325,8 @@ export default function Workspace({
       setResult(null);
       setValidation(null);
       setQuestions(null);
+      setAnswered([]);
+      setAnswerNotice('');
       setDraft(null);
       setBriefStatus('');
       setResearchEnabled(false);
@@ -363,6 +376,7 @@ export default function Workspace({
           { method: 'POST' },
         );
         setQuestions(state.questions);
+        setAnswered(state.answered ?? []);
         setResult((current) => current && { ...current, items: state.items });
       }
     } catch {
@@ -384,24 +398,37 @@ export default function Workspace({
     if (!sessionId) return false;
     setClarifying(true);
     setError('');
+    setAnswerNotice('');
     try {
       const state = await request<
-        ClarificationState & { evidence: EvidenceCheck }
+        ClarificationState & {
+          evidence: EvidenceCheck;
+          also_updated?: string[];
+        }
       >(`/sessions/${sessionId}/questions/${questionId}/respond`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action, text }),
       });
       setQuestions(state.questions);
+      setAnswered(state.answered ?? []);
+      if (state.also_updated?.length)
+        setAnswerNotice(
+          `This answer also settled: ${state.also_updated.join(', ')}.`,
+        );
       setResult((current) => current && { ...current, items: state.items });
       setValidation([state.evidence]);
       setEvidenceVersion((version) => version + 1);
       setBriefStatus((status) => status && 'DRAFT - not approved');
       setDraft(null);
       return true;
-    } catch {
+    } catch (e) {
       setError(
-        'The response could not be saved or confirmed. Please retry or refresh questions.',
+        e instanceof Error &&
+          e.name !== 'TimeoutError' &&
+          e.name !== 'TypeError'
+          ? e.message
+          : 'The response could not be saved or confirmed. Please retry or refresh questions.',
       );
       return false;
     } finally {
@@ -886,6 +913,8 @@ export default function Workspace({
           <Clarification
             sessionId={sessionId}
             questions={questions}
+            answered={answered}
+            notice={answerNotice}
             draft={draft}
             busy={
               busy || validating || clarifying || editingBrief || researching

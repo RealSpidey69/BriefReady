@@ -18,14 +18,28 @@ class QuestionResponse(BaseModel):
         return self
 
 
+class AnsweredQuestion(BaseModel):
+    """A settled question, shown so the reviewer can correct its answer."""
+
+    id: str
+    text: str
+    item_id: str
+    label: str
+    answer: str
+    quotation: str | None = None
+
+
 class ClarificationState(BaseModel):
     questions: list[Question]
     items: list[Item]
+    answered: list[AnsweredQuestion] = Field(default_factory=list)
 
 
 class ClarificationResult(ClarificationState):
     answer: Answer
     evidence: ValidationResult
+    # Labels of other open decisions this answer also settled.
+    also_updated: list[str] = Field(default_factory=list)
 
 
 class DraftPreview(BaseModel):

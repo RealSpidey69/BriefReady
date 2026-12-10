@@ -9,6 +9,14 @@ export type Question = {
 
 export type AnswerAction = 'accept' | 'edit' | 'reject' | 'defer';
 
+export type Answered = {
+  id: string;
+  text: string;
+  label: string;
+  answer: string;
+  quotation: string | null;
+};
+
 export type Draft = {
   status: string;
   fields: { label: string; value: string }[];
@@ -79,9 +87,77 @@ function QuestionCard({
   );
 }
 
+function AnsweredCard({
+  question,
+  busy,
+  respond,
+}: {
+  question: Answered;
+  busy: boolean;
+  respond: (id: string, action: AnswerAction, text: string) => Promise<boolean>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(question.answer);
+
+  return (
+    <li className="result-item question-card answered-card">
+      <h4>{question.text}</h4>
+      <p>
+        <strong>{question.label}:</strong>{' '}
+        {question.quotation ? `“${question.quotation}”` : question.answer}
+      </p>
+      {editing ? (
+        <>
+          <label htmlFor={`correct-${question.id}`}>Corrected answer</label>
+          <textarea
+            dir="auto"
+            id={`correct-${question.id}`}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            disabled={busy}
+            maxLength={2000}
+            rows={3}
+          />
+          <div className="clarification-actions">
+            <button
+              className="button small"
+              disabled={busy || !text.trim() || text === question.answer}
+              onClick={async () => {
+                if (await respond(question.id, 'edit', text)) setEditing(false);
+              }}
+            >
+              Save correction
+            </button>
+            <button
+              className="text-button"
+              disabled={busy}
+              onClick={() => {
+                setText(question.answer);
+                setEditing(false);
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </>
+      ) : (
+        <button
+          className="text-button"
+          disabled={busy}
+          onClick={() => setEditing(true)}
+        >
+          Correct answer
+        </button>
+      )}
+    </li>
+  );
+}
+
 export default function Clarification({
   sessionId,
   questions,
+  answered = [],
+  notice = '',
   draft,
   busy,
   generate,
@@ -90,6 +166,8 @@ export default function Clarification({
 }: {
   sessionId: string;
   questions: Question[] | null;
+  answered?: Answered[];
+  notice?: string;
   draft: Draft | null;
   busy: boolean;
   generate: () => Promise<void>;
@@ -181,6 +259,26 @@ export default function Clarification({
       )}
       {questions?.length === 0 && (
         <p className="result-note">No open or deferred questions.</p>
+      )}
+      {notice && <p role="status">{notice}</p>}
+      {!!answered.length && (
+        <section aria-label="Answered questions">
+          <h4>Answered</h4>
+          <p className="result-note">
+            If the client changes an answer, correct it here. The earlier answer
+            stays in the history, and the brief needs approving again.
+          </p>
+          <ol className="question-list">
+            {answered.map((question) => (
+              <AnsweredCard
+                key={`${question.id}:${question.answer}`}
+                question={question}
+                busy={busy}
+                respond={respond}
+              />
+            ))}
+          </ol>
+        </section>
       )}
       {draft && (
         <section className="draft-preview" aria-label="Draft preview">

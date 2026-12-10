@@ -10,3 +10,4 @@
 - Rate limits apply per process and per peer address. The Render example ignores forwarded headers, so users behind the same proxy may share a quota. SQLite and its Render disk are configured for one backend instance.
 - Deletion removes session records from the active database. Existing disk snapshots, exported copies, and data already sent to a live provider fall outside that deletion.
 - Deployment manifests describe the public demo. Hosted provision, provider accounts, and service billing require separate setup.
+- Splitting an answer across decisions uses fixed English sentence patterns. It can miss a decision phrased unusually, and it never overrides a decision that is already Confirmed; use **Correct answer** for that.

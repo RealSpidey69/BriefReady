@@ -2,6 +2,7 @@ import re
 from sqlite3 import Connection
 
 from app.schemas.clarification import (
+    AnsweredQuestion,
     ClarificationResult,
     ClarificationState,
     DraftPreview,
@@ -20,6 +21,7 @@ from app.schemas.domain import (
     now,
 )
 from app.services.analysis import SUSPICIOUS
+from app.services.answers import Span, split_answer
 from app.services.export_text import inline_text
 from app.services.research import Researcher
 from app.services.storage import NotFoundError, Storage
@@ -87,6 +89,26 @@ class Clarifier:
             item.id for item in items if item.classification != Classification.CONFIRMED
         }
         questions = self.storage._list(connection, Question, session_id)
+        by_id = {item.id: item for item in items}
+        latest = {}
+        for answer in self.storage._list(connection, Answer, session_id):
+            if answer.action in ("accept", "edit"):
+                latest[answer.question_id] = answer
+        answered = [
+            AnsweredQuestion(
+                id=q.id,
+                text=q.text.removeprefix(FOLLOW_UP),
+                item_id=q.item_id,
+                label=by_id[q.item_id].label,
+                answer=latest[q.id].text,
+                quotation=by_id[q.item_id].quotation,
+            )
+            for q in questions
+            if q.status == "resolved"
+            and q.item_id in by_id
+            and q.id in latest
+            and q.item_id not in unresolved
+        ]
         return ClarificationState(
             items=items,
             questions=sorted(
@@ -97,6 +119,7 @@ class Clarifier:
                 ),
                 key=lambda q: (q.status == "deferred", q.priority, q.created_at),
             ),
+            answered=answered,
         )
 
     def generate(self, session_id: str) -> ClarificationState:
@@ -152,14 +175,22 @@ class Clarifier:
                 response.action,
                 response.text,
             ):
-                answer = previous
+                answer, also = previous, []
             else:
-                if (
+                correcting = question.status == "resolved"
+                if correcting and response.action not in ("accept", "edit"):
+                    raise ClarificationConflict(
+                        "This question is answered. To change it, enter the "
+                        "client's corrected answer."
+                    )
+                if not correcting and (
                     question.status not in ("open", "deferred")
                     or item.classification == Classification.CONFIRMED
                 ):
                     raise ClarificationConflict("This question has already closed")
-                answer = self._apply(connection, question, item, response)
+                answer, also = self._apply(
+                    connection, question, item, response, correcting=correcting
+                )
             state = self._state(connection, session_id)
         evidence = self.validator.validate_session(session_id, item_id=item.id).results[
             0
@@ -167,8 +198,41 @@ class Clarifier:
         return ClarificationResult(
             questions=state.questions,
             items=state.items,
+            answered=state.answered,
             answer=answer,
             evidence=evidence,
+            also_updated=also,
+        )
+
+    def _confirm(
+        self,
+        connection: Connection,
+        item: Item,
+        source: SourceDocument,
+        span: Span,
+    ) -> Item:
+        """Confirm an item with its exact part of a verified client answer."""
+        quote = source.text[span.start : span.end]
+        return self.storage._write(
+            connection,
+            item.model_copy(
+                update={
+                    "classification": Classification.CONFIRMED,
+                    "quotation": quote,
+                    "clarification_claim": quote,
+                    "start": span.start,
+                    "end": span.end,
+                    "source_type": source.source_type,
+                    "source_document_id": source.id,
+                    "quote_valid": True,
+                    "proposed_quotation": None,
+                    "needs_review": False,
+                    "review_reasons": [],
+                    "approval_status": ApprovalStatus.PROPOSED,
+                    "updated_at": now(),
+                }
+            ),
+            insert=False,
         )
 
     def _apply(
@@ -177,16 +241,41 @@ class Clarifier:
         question: Question,
         item: Item,
         response: QuestionResponse,
-    ) -> Answer:
+        *,
+        correcting: bool = False,
+    ) -> tuple[Answer, list[str]]:
         text = response.text.strip()
         submitted = response.action in ("accept", "edit")
-        confirmed = (
+        concrete = (
             submitted
             and not UNDECIDED.fullmatch(text)
             and not HEDGED.search(text)
             and not text.endswith("?")
             and not SUSPICIOUS.search(text)
         )
+        # Other open decisions this answer may also settle.
+        others = {
+            other.id: other
+            for other in self.storage._list(connection, Item, item.session_id)
+            if other.id != item.id and other.classification != Classification.CONFIRMED
+        }
+        own_span, other_spans = (
+            split_answer(
+                response.text,
+                item.label,
+                {key: other.label for key, other in others.items()},
+            )
+            if concrete
+            else (None, {})
+        )
+        confirmed = concrete and own_span is not None
+        if correcting and not confirmed:
+            # Checked before anything is written, so a failed correction
+            # leaves the earlier answer in place.
+            raise ClarificationConflict(
+                "Enter a specific corrected answer to this question. "
+                "The earlier answer is unchanged."
+            )
         source = None
         if response.text:
             source = self.storage._write(
@@ -198,29 +287,16 @@ class Clarifier:
                 ),
                 insert=True,
             )
-        if confirmed and source is not None:
+        also: list[str] = []
+        if concrete and source is not None:
             self.storage._audit(connection, source, "source_verified", "user")
-            self.storage._write(
-                connection,
-                item.model_copy(
-                    update={
-                        "classification": Classification.CONFIRMED,
-                        "quotation": source.text,
-                        "clarification_claim": text,
-                        "start": 0,
-                        "end": len(source.text),
-                        "source_type": source.source_type,
-                        "source_document_id": source.id,
-                        "quote_valid": True,
-                        "proposed_quotation": None,
-                        "needs_review": False,
-                        "review_reasons": [],
-                        "approval_status": ApprovalStatus.PROPOSED,
-                        "updated_at": now(),
-                    }
-                ),
-                insert=False,
-            )
+            if confirmed:
+                self._confirm(connection, item, source, own_span)
+            for other_id, span in other_spans.items():
+                other = others[other_id]
+                self._confirm(connection, other, source, span)
+                also.append(other.label)
+                self._settle_question(connection, other, source, span)
         status = {"reject": "rejected", "defer": "deferred"}.get(
             response.action, "resolved" if confirmed else "open"
         )
@@ -251,19 +327,72 @@ class Clarifier:
                 session_id=item.session_id,
                 entity_type="Question",
                 entity_id=question.id,
-                action=f"question_{response.action}",
+                action="answer_corrected"
+                if correcting
+                else f"question_{response.action}",
                 actor="user",
                 details={
                     "answer_id": answer.id,
                     "item_id": item.id,
                     "status": status,
                     **({"source_id": source.id} if source else {}),
+                    **(
+                        {"previous_source_id": item.source_document_id}
+                        if correcting and item.source_document_id
+                        else {}
+                    ),
+                    **({"also_updated": ", ".join(also)} if also else {}),
                 },
             ),
             insert=True,
         )
         self.storage._invalidate_briefs(connection, item.session_id)
-        return answer
+        return answer, also
+
+    def _settle_question(
+        self, connection: Connection, item: Item, source: SourceDocument, span: Span
+    ) -> None:
+        """Close another item's open question that this answer settled."""
+        for question in self.storage._list(connection, Question, item.session_id):
+            if question.item_id != item.id or question.status not in (
+                "open",
+                "deferred",
+            ):
+                continue
+            self.storage._write(
+                connection,
+                question.model_copy(
+                    update={
+                        "status": "resolved",
+                        "text": question.text.removeprefix(FOLLOW_UP),
+                        "updated_at": now(),
+                    }
+                ),
+                insert=False,
+            )
+            self.storage._write(
+                connection,
+                Answer(
+                    session_id=item.session_id,
+                    question_id=question.id,
+                    source_document_id=source.id,
+                    text=source.text[span.start : span.end],
+                    action="accept",
+                ),
+                insert=True,
+            )
+            self.storage._write(
+                connection,
+                AuditEvent(
+                    session_id=item.session_id,
+                    entity_type="Question",
+                    entity_id=question.id,
+                    action="question_settled_by_other_answer",
+                    actor="user",
+                    details={"item_id": item.id, "source_id": source.id},
+                ),
+                insert=True,
+            )
 
     def export(self, session_id: str, *, markdown: bool) -> str:
         with self.storage.transaction() as connection:

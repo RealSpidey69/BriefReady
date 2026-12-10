@@ -84,6 +84,7 @@ def session_router(
                         if storage._list(connection, Question, session_id)
                         else None
                     ),
+                    answered=current.answered,
                     brief=briefs._view(connection, brief) if brief else None,
                     plan=plan if plan and (plan.milestones or plan.criteria) else None,
                     research=(
@@ -124,6 +125,10 @@ def session_router(
             ("Question", "question_edit"): "Corrected answer reviewed",
             ("Question", "question_reject"): "Clarification rejected",
             ("Question", "question_defer"): "Clarification deferred",
+            ("Question", "answer_corrected"): "Client answer corrected",
+            ("Question", "question_settled_by_other_answer"): (
+                "Decision settled by another answer"
+            ),
             ("Brief", "created"): "Draft brief built",
             ("Brief", "refined"): "Brief refreshed",
             ("Brief", "edited"): "Brief wording edited",
