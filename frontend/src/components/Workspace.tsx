@@ -956,6 +956,8 @@ export default function Workspace({
             onStatus={setBriefStatus}
             initialBrief={initialBrief}
             initialPlan={initialPlan}
+            originalRequest={text}
+            questions={questions ?? []}
           />
           {researchEnabled && (
             <ResearchPanel

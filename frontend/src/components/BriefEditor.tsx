@@ -1,6 +1,7 @@
 import { apiFetch } from '../api';
 import { useState } from 'react';
 import PlanEditor, { type Plan } from './PlanEditor';
+import PromptReview from './PromptReview';
 
 export type Brief = {
   revision: string;
@@ -22,6 +23,8 @@ export default function BriefEditor({
   onStatus,
   initialBrief = null,
   initialPlan = null,
+  originalRequest,
+  questions = [],
 }: {
   sessionId: string;
   evidenceVersion: number;
@@ -30,6 +33,8 @@ export default function BriefEditor({
   onStatus: (status: Brief['status']) => void;
   initialBrief?: Brief | null;
   initialPlan?: Plan | null;
+  originalRequest?: string;
+  questions?: readonly { text: string }[];
 }) {
   const [brief, setBrief] = useState<Brief | null>(initialBrief);
   const [version, setVersion] = useState(evidenceVersion);
@@ -181,6 +186,11 @@ export default function BriefEditor({
               Download brief
             </button>
           </div>
+          {originalRequest && (
+            <a className="text-button" href="#prompt-comparison">
+              Compare prompts
+            </a>
+          )}
           <div className="brief-fields">
             {brief.fields.map((field) => (
               <div className="brief-field" key={field.item_id}>
@@ -283,6 +293,16 @@ export default function BriefEditor({
           readOnly
           value={copyFallback}
           rows={6}
+        />
+      )}
+      {brief && originalRequest && (
+        <PromptReview
+          originalRequest={originalRequest}
+          brief={brief}
+          questions={questions}
+          edits={edits}
+          blocked={blocked}
+          stale={stale}
         />
       )}
       {brief?.status === 'APPROVED' && !stale && (
