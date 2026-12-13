@@ -92,3 +92,76 @@ def test_refine_edit_export_and_approve(tmp_path):
         assert "DRAFT - not approved" in client.get(f"{brief_url}/export").text
         assert client.delete(root).status_code == 204
         assert client.get(f"{brief_url}/export").status_code == 404
+
+
+def test_review_builds_complete_editable_handoff_for_second_request(tmp_path):
+    original = "Build a mobile app. Users need to book appointments. Make it modern."
+    with TestClient(
+        create_app(Settings(database_path=tmp_path / "review.sqlite3"))
+    ) as client:
+        session = client.post("/sessions", json={"original_request": original}).json()
+        root = f"/sessions/{session['session']['id']}"
+        response = client.post(f"{root}/analyse/review")
+        assert response.status_code == 200, response.text
+        review = response.json()
+        assert {item["classification"] for item in review["items"]} == {
+            "Confirmed",
+            "Unclear",
+            "Missing",
+        }
+        assert all(
+            item["quotation"] in original
+            for item in review["items"]
+            if item["classification"] == "Confirmed"
+        )
+        brief = review["brief"]
+        assert brief["status"] == "DRAFT - not approved"
+        assert brief["checklist"]
+        field = next(
+            field for field in brief["fields"] if field["label"] == "Mobile app"
+        )
+        saved = client.patch(
+            f"{root}/brief",
+            json={
+                "revision": brief["revision"],
+                "values": {field["item_id"]: "Appointment app"},
+            },
+        )
+        assert saved.status_code == 200
+        question = review["clarification"]["questions"][0]
+        question_url = f"{root}/questions/{question['id']}"
+        text = "Which appointment types should clients be able to book?"
+        edited = client.patch(
+            question_url,
+            json={
+                "text": text,
+                "previous_text": question["text"],
+            },
+        )
+        assert edited.status_code == 200
+        assert (
+            client.patch(
+                question_url,
+                json={
+                    "text": "Concurrent stale edit?",
+                    "previous_text": question["text"],
+                },
+            ).status_code
+            == 409
+        )
+        rebuilt = client.post(f"{root}/analyse/review").json()
+        assert rebuilt["brief"] == saved.json()
+        assert text in {q["text"] for q in rebuilt["clarification"]["questions"]}
+        for format in ("text", "markdown"):
+            handoff = client.get(f"{root}/brief/export?format={format}").text
+            for required in (
+                original,
+                "Confirmed requirements",
+                "Unclear wording",
+                "Missing decisions",
+                "Deliverables checklist",
+                "Questions for the client",
+                "Appointment app",
+                text,
+            ):
+                assert required in handoff

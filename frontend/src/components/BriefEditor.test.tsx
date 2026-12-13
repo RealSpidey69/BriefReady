@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import BriefEditor from './BriefEditor';
 
@@ -42,6 +42,8 @@ it('keeps open fields read-only and requires saving edits before approval', asyn
     <BriefEditor
       sessionId="s1"
       evidenceVersion={0}
+      originalRequest={'Build a website.\n The deadline is open.'}
+      questions={[{ text: 'When should it launch?' }]}
       blocked={false}
       onBusy={vi.fn()}
       onStatus={vi.fn()}
@@ -53,10 +55,31 @@ it('keeps open fields read-only and requires saving edits before approval', asyn
   expect(
     screen.queryByRole('textbox', { name: 'Deadline' }),
   ).not.toBeInTheDocument();
+  const original = screen.getByRole('region', { name: 'Original request' });
+  expect(original.querySelector('pre')?.textContent).toBe(
+    'Build a website.\n The deadline is open.',
+  );
+  const preview = screen.getByRole('region', {
+    name: 'Refined prompt preview',
+  });
+  const final = screen.getByRole('region', { name: 'Final refined prompt' });
+  expect(final.querySelector('pre')).toHaveTextContent(
+    '1. When should it launch?',
+  );
+
   fireEvent.change(website, { target: { value: 'Website' } });
+  expect(preview.querySelector('pre')).toHaveTextContent('- Website: Website');
+  expect(final.querySelector('pre')).toHaveTextContent('- Website: website');
+  expect(
+    within(final).getByRole('button', { name: 'Copy prompt' }),
+  ).toBeDisabled();
   expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   await screen.findByText('Changes saved.');
+  expect(final.querySelector('pre')).toHaveTextContent('- Website: Website');
+  expect(
+    within(final).getByRole('button', { name: 'Copy prompt' }),
+  ).toBeEnabled();
   fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
   expect(
     await screen.findByText('APPROVED', { exact: true }),

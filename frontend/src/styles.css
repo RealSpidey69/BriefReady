@@ -1372,3 +1372,61 @@ footer {
   background: #ffeb9c;
   color: #241a04;
 }
+
+.prompt-review {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+}
+
+#prompt-comparison {
+  scroll-margin-top: 24px;
+}
+
+.prompt-comparison {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.prompt-panel {
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: var(--canvas);
+  padding: 12px;
+}
+
+.prompt-panel h5 {
+  margin: 0;
+}
+
+.prompt-panel pre {
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.55;
+}
+
+.prompt-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.final-prompt {
+  background: #fff;
+  border-color: #a9a9b0;
+}
+
+@media (max-width: 560px) {
+  .prompt-comparison {
+    grid-template-columns: 1fr;
+  }
+}

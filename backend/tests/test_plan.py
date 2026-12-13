@@ -181,7 +181,8 @@ def test_plan_reads_as_phased_steps_with_client_tasks_and_checks(tmp_path):
             ).json()
         exported = client.get(f"{root}/brief/export?format=markdown").text
         assert "decisions confirmed" in exported
-        assert "## Open decisions to settle with the client" in exported
+        assert "## Missing decisions" in exported
+        assert "## Questions for the client" in exported
         assert "### Client inputs" in exported and "### Build" in exported
         assert "1. Receive the content from the client (client)" in exported
         assert "“pay with UPI”" in exported

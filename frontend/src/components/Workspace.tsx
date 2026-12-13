@@ -8,6 +8,7 @@ import ActivityTimeline from './ActivityTimeline';
 import { savedSession, saveSession } from '../session';
 import ResearchPanel, { type Research } from './ResearchPanel';
 import VoiceCapture from './VoiceCapture';
+import BrowserVoiceCapture from './BrowserVoiceCapture';
 import Clarification, {
   type AnswerAction,
   type Draft,
@@ -37,6 +38,8 @@ type Analysis = {
   items: Item[];
   status: string;
   review_reasons: string[];
+  clarification?: ClarificationState | null;
+  brief?: Brief | null;
 };
 type Snapshot = {
   capture: {
@@ -280,9 +283,12 @@ export default function Workspace({
         setSessionId(id);
         saveSession(id);
       }
-      const analysis = await request<Analysis>(`/sessions/${id}/analyse`, {
-        method: 'POST',
-      });
+      const analysis = await request<Analysis>(
+        `/sessions/${id}/analyse/review`,
+        {
+          method: 'POST',
+        },
+      );
       if (
         !Array.isArray(analysis.items) ||
         typeof analysis.provider !== 'string'
@@ -291,6 +297,14 @@ export default function Workspace({
           'The server returned an unexpected result. Please retry.',
         );
       setResult(analysis);
+      if (analysis.clarification) {
+        setQuestions(analysis.clarification.questions);
+        setAnswered(analysis.clarification.answered ?? []);
+      }
+      if (analysis.brief) {
+        setInitialBrief(analysis.brief);
+        setBriefStatus(analysis.brief.status);
+      }
       setFilter('All');
     } catch (e) {
       setError(
@@ -390,6 +404,33 @@ export default function Workspace({
     }
   }
 
+  async function editQuestion(question: Question, text: string) {
+    if (!sessionId) return false;
+    setClarifying(true);
+    setError('');
+    try {
+      const state = await request<ClarificationState>(
+        `/sessions/${sessionId}/questions/${question.id}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text, previous_text: question.text }),
+        },
+      );
+      setQuestions(state.questions);
+      return true;
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : 'Could not save the question. Try again.',
+      );
+      return false;
+    } finally {
+      setClarifying(false);
+    }
+  }
+
   async function respond(
     questionId: string,
     action: AnswerAction,
@@ -436,6 +477,7 @@ export default function Workspace({
     }
   }
 
+  const Dictation = voiceEnabled ? VoiceCapture : BrowserVoiceCapture;
   const confirmed =
     result?.items.filter((item) => item.classification === 'Confirmed')
       .length ?? 0;
@@ -515,9 +557,9 @@ export default function Workspace({
             <span>01 / ORIGINAL REQUEST</span>
             <span>{sessionId ? 'PRESERVED' : 'YOUR WORDS'}</span>
           </div>
-          <label htmlFor="request">What did the client ask for?</label>
+          <label htmlFor="request">What’s your request?</label>
           <p className="capture-help">
-            Paste the request exactly as you received it.
+            Type or paste the original request in any language.
           </p>
           <textarea
             id="request"
@@ -551,8 +593,8 @@ export default function Workspace({
               {text.length.toLocaleString()} / 20,000
             </span>
           </div>
-          {voiceEnabled && !sessionId && !restoreId && !restoring && (
-            <VoiceCapture
+          {!sessionId && !restoreId && !restoring && (
+            <Dictation
               disabled={busy}
               onUse={(original) => {
                 setText(original);
@@ -564,7 +606,11 @@ export default function Workspace({
           )}
           {(!sessionId || translation) && (
             <details className="capture-option">
-              <summary>English translation (optional)</summary>
+              <summary>Multilingual input</summary>
+              <p className="result-note">
+                Keep the original wording above. Add and verify an English
+                translation here if you want the analysis to use it.
+              </p>
               <label htmlFor="translation">Translation for analysis</label>
               <textarea
                 id="translation"
@@ -900,6 +946,19 @@ export default function Workspace({
               </div>
             </dl>
           </section>
+          <BriefEditor
+            sessionId={sessionId}
+            evidenceVersion={evidenceVersion}
+            blocked={
+              busy || validating || clarifying || editingBrief || researching
+            }
+            onBusy={setEditingBrief}
+            onStatus={setBriefStatus}
+            initialBrief={initialBrief}
+            initialPlan={initialPlan}
+            originalRequest={text}
+            questions={questions ?? []}
+          />
           {researchEnabled && (
             <ResearchPanel
               sessionId={sessionId}
@@ -923,17 +982,7 @@ export default function Workspace({
             generate={() => clarify('generate')}
             preview={() => clarify('draft')}
             respond={respond}
-          />
-          <BriefEditor
-            sessionId={sessionId}
-            evidenceVersion={evidenceVersion}
-            blocked={
-              busy || validating || clarifying || editingBrief || researching
-            }
-            onBusy={setEditingBrief}
-            onStatus={setBriefStatus}
-            initialBrief={initialBrief}
-            initialPlan={initialPlan}
+            editQuestion={editQuestion}
           />
           <ActivityTimeline sessionId={sessionId} />
         </div>

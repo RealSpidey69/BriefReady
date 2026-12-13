@@ -45,3 +45,15 @@ class ClarificationResult(ClarificationState):
 class DraftPreview(BaseModel):
     status: Literal["DRAFT - not approved"] = "DRAFT - not approved"
     fields: list[dict[str, str]]
+
+
+class QuestionEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: str = Field(min_length=1, max_length=500)
+    previous_text: str = Field(min_length=1, max_length=20_000)
+
+    @model_validator(mode="after")
+    def require_wording(self) -> Self:
+        if not self.text.strip() or len(self.text.splitlines()) != 1:
+            raise ValueError("Enter a nonblank, single-line question")
+        return self

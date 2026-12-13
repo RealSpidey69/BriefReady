@@ -26,12 +26,15 @@ function QuestionCard({
   question,
   busy,
   respond,
+  editQuestion,
 }: {
   question: Question;
   busy: boolean;
+  editQuestion?: (question: Question, text: string) => Promise<boolean>;
   respond: (id: string, action: AnswerAction, text: string) => Promise<boolean>;
 }) {
   const [text, setText] = useState('');
+  const [wording, setWording] = useState<string | null>(null);
 
   async function submit(action: AnswerAction) {
     if (await respond(question.id, action, text)) setText('');
@@ -40,6 +43,52 @@ function QuestionCard({
   return (
     <li className="result-item question-card">
       <h4>{question.text}</h4>
+      {editQuestion &&
+        (wording === null ? (
+          <button
+            type="button"
+            className="text-button"
+            disabled={busy}
+            onClick={() => setWording(question.text)}
+          >
+            Edit question
+          </button>
+        ) : (
+          <div>
+            <label htmlFor={`question-wording-${question.id}`}>
+              Question wording
+            </label>
+            <input
+              id={`question-wording-${question.id}`}
+              type="text"
+              dir="auto"
+              maxLength={500}
+              value={wording}
+              disabled={busy}
+              onChange={(event) => setWording(event.target.value)}
+            />
+            <div className="clarification-actions">
+              <button
+                type="button"
+                className="button ghost small"
+                disabled={busy || !wording.trim()}
+                onClick={async () => {
+                  if (await editQuestion(question, wording)) setWording(null);
+                }}
+              >
+                Save question
+              </button>
+              <button
+                type="button"
+                className="text-button"
+                disabled={busy}
+                onClick={() => setWording(null)}
+              >
+                Cancel question edit
+              </button>
+            </div>
+          </div>
+        ))}
       {question.status === 'deferred' && (
         <p className="result-note">Deferred</p>
       )}
@@ -163,6 +212,7 @@ export default function Clarification({
   generate,
   preview,
   respond,
+  editQuestion,
 }: {
   sessionId: string;
   questions: Question[] | null;
@@ -170,6 +220,7 @@ export default function Clarification({
   notice?: string;
   draft: Draft | null;
   busy: boolean;
+  editQuestion?: (question: Question, text: string) => Promise<boolean>;
   generate: () => Promise<void>;
   preview: () => Promise<void>;
   respond: (id: string, action: AnswerAction, text: string) => Promise<boolean>;
@@ -252,6 +303,7 @@ export default function Clarification({
                 question={question}
                 busy={busy}
                 respond={respond}
+                editQuestion={editQuestion}
               />
             ))}
           </ol>

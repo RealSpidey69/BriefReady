@@ -18,10 +18,10 @@ def main():
         try:
             readiness = page.get_by_role("region", name="Brief readiness")
             expect(readiness.get_by_text("Open decisions")).to_be_visible()
-            page.get_by_role("button", name="Generate questions").click()
             clarification = page.get_by_role("region", name="Ask the client first")
             question = clarification.get_by_role("listitem").filter(
-                has_text="Which pages do you need"
+                has_text="Which pages do you need",
+                has=page.get_by_role("textbox", name="Client’s answer"),
             )
             question.get_by_label("Client’s answer").fill("🌍 Home, About and Contact.")
             question.get_by_role("button", name="Accept answer").click()
@@ -33,7 +33,7 @@ def main():
             expect(pages.locator("mark")).to_have_text("🌍 Home, About and Contact.")
             expect(pages.get_by_text("Verified client answer")).to_be_visible()
 
-            page.get_by_role("button", name="Build brief").click()
+            page.get_by_role("button", name="Refresh brief").click()
             page.get_by_role("button", name="Approve", exact=True).click()
             page.get_by_role("button", name="Propose plan").click()
             plan = page.get_by_role("region", name="Execution plan")
@@ -44,7 +44,7 @@ def main():
             expect(done.locator("li")).to_contain_text("🌍 Home, About and Contact.")
 
             page.reload()
-            expect(page.get_by_label("What did the client ask for?")).to_have_value(
+            expect(page.get_by_label("What’s your request?")).to_have_value(
                 "Build a modern website quickly."
             )
             expect(readiness.get_by_text("Approved", exact=True)).to_be_visible()
@@ -66,7 +66,7 @@ def main():
             page.get_by_role("button", name="Delete session").click()
             expect(readiness).to_have_count(0)
             page.reload()
-            expect(page.get_by_label("What did the client ask for?")).to_have_value("")
+            expect(page.get_by_label("What’s your request?")).to_have_value("")
         finally:
             delete = page.get_by_role("button", name="Delete session")
             if delete.is_visible() and delete.is_enabled():

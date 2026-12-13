@@ -316,11 +316,24 @@ class BriefService:
                 if brief.approval_status == ApprovalStatus.APPROVED
                 else None
             )
-            asks = {
-                question.item_id: question.text
-                for question in self.storage._list(connection, Question, session_id)
-                if question.status in ("open", "deferred")
+            source = self.storage._session_detail(
+                connection, session_id
+            ).original_request
+            items = {
+                item.id: item
+                for item in self.storage._list(connection, Item, session_id)
             }
+            questions = sorted(
+                (
+                    question
+                    for question in self.storage._list(connection, Question, session_id)
+                    if question.status in ("open", "deferred")
+                    and question.item_id in items
+                    and items[question.item_id].classification
+                    != Classification.CONFIRMED
+                ),
+                key=lambda q: (q.status == "deferred", q.priority, q.created_at),
+            )
 
         def literal(text: str) -> str:
             return inline_text(text, markdown=markdown)
@@ -339,16 +352,57 @@ class BriefService:
 
         confirmed = [field for field in view.fields if field.quotation]
         pending = [field for field in view.fields if not field.quotation]
+        unclear = [
+            field
+            for field in pending
+            if field.item_id in items
+            and items[field.item_id].classification == Classification.UNCLEAR
+        ]
+        unresolved = [field for field in pending if field not in unclear]
+        original = (
+            [f"> {literal(line)}" for line in source.text.split("\n")]
+            if markdown
+            else [f"“{source.text}”"]
+        )
         lines = [
             heading("Project brief", 1),
             view.status,
             f"{len(confirmed)} of {len(view.fields)} decisions confirmed, "
             f"{len(pending)} still open.",
             "",
-            *[
-                bullet(f"{literal(field.label)}: {shown(field)}")
-                for field in view.fields
-            ],
+            heading("Original request"),
+            *original,
+            "",
+            heading("Confirmed requirements"),
+            *(
+                [
+                    bullet(f"{literal(field.label)}: {shown(field)}")
+                    for field in confirmed
+                ]
+                or ["None yet."]
+            ),
+            "",
+            heading("Unclear wording"),
+            *(
+                [
+                    bullet(
+                        f"{literal(field.label)}: {PENDING}"
+                        + (
+                            f" — “{literal(items[field.item_id].quotation)}”"
+                            if items[field.item_id].quotation
+                            else ""
+                        )
+                    )
+                    for field in unclear
+                ]
+                or ["None."]
+            ),
+            "",
+            heading("Missing decisions"),
+            *(
+                [bullet(f"{literal(field.label)}: {PENDING}") for field in unresolved]
+                or ["None."]
+            ),
             "",
             heading("Deliverables checklist"),
             *[
@@ -356,17 +410,17 @@ class BriefService:
                 f"{literal(entry.label)}{'' if entry.checked else f' — {PENDING}'}"
                 for entry in view.checklist
             ],
+            "",
+            heading("Questions for the client"),
+            *(
+                [
+                    f"{index}. {literal(question.text)}"
+                    + (" (deferred)" if question.status == "deferred" else "")
+                    for index, question in enumerate(questions, 1)
+                ]
+                or ["No open or deferred questions."]
+            ),
         ]
-        if pending:
-            lines.extend(("", heading("Open decisions to settle with the client")))
-            for field in pending:
-                ask = asks.get(field.item_id)
-                lines.append(
-                    bullet(
-                        f"{literal(field.label)}"
-                        + (f" — ask: {literal(ask)}" if ask else "")
-                    )
-                )
         milestones = (
             [
                 entry

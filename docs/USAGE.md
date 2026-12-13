@@ -140,7 +140,7 @@ The first schema-valid analysis is stored atomically as an immutable audit snaps
 
 ## Clarify a request (Phase 4)
 
-After analysis, choose **Generate questions** under **Ask the client**. Questions about scope and timing appear first for the website example. Enter an answer in the client's own words, then choose **Accept answer** or **Save corrected answer**. **Reject** closes the question and leaves its item unresolved. **Defer** keeps the question available below open questions. Recognized vague answers leave the question open with a follow-up. **Preview draft** works with open or deferred questions and renders unresolved values as “To be confirmed.”
+Analysing a request opens a draft brief and generates questions under **Ask the client first**. Use **Edit question** to change its wording before sharing it. Questions about scope and timing appear first for the website example. Enter an answer in the client's own words, then choose **Accept answer** or **Save corrected answer**. **Reject** closes the question and leaves its item unresolved. **Defer** keeps the question available below open questions. Recognized vague answers leave the question open with a follow-up. **Preview draft** works with open or deferred questions and renders unresolved values as “To be confirmed.”
 
 With a session ID from the earlier steps:
 
@@ -158,9 +158,9 @@ Concrete accepted and corrected answers update the linked item to Confirmed with
 
 ## Refine and approve a brief (Phase 5)
 
-Choose **Build brief** after analysis. The editor starts with verbatim evidence for confirmed items. Open decisions and unchecked checklist entries say **To be confirmed**. Answer clarifying questions and choose **Refresh brief** to bring in their evidence. Refresh preserves saved edits whose evidence has stayed the same.
+The draft opens automatically after analysis. The editor starts with verbatim evidence for confirmed items. Open decisions and unchecked checklist entries say **To be confirmed**. Answer clarifying questions and choose **Refresh brief** to bring in their evidence. Refresh preserves saved edits whose evidence has stayed the same.
 
-Edit the wording of confirmed fields and choose **Save changes**. Use **Copy brief** or **Copy questions** for plain text. **Approve** reviews the saved version against the current client evidence and records a human decision. If validation flags unsupported wording, revise that field or clarify it with the client. Saving different wording after approval returns the brief to draft. Unresolved fields remain placeholders in both draft and approved exports.
+Edit the wording of confirmed fields and choose **Save changes**. Use **Copy brief** or **Copy questions** for plain text. **Approve** reviews the saved version against the current client evidence and records a human decision. If validation flags unsupported wording, revise that field or clarify it with the client. Saving different wording after approval returns the brief to draft. Unresolved fields remain placeholders in both draft and approved exports. **Compare prompts** shows the original request next to a refined prompt built from the saved brief (confirmed requirements, open decisions and questions to ask) and can copy it; copying is off while there are unsaved edits.
 
 The Phase 5 endpoints are under `/sessions/SESSION_ID`:
 
@@ -216,7 +216,7 @@ With research enabled, the API is `POST /sessions/SESSION_ID/research`. Both fea
 
 ## Dictate or submit a translation (Phase 8)
 
-Typing and pasting work with voice disabled. You can enter a request in its original language and optionally supply an English translation. Verify the translation before starting analysis. The original request and verified translation are stored separately. Changing either text before capture clears translation verification. The analysis can interpret the translation, but an evidence quotation must match the original request exactly. The English mock can surface decisions from a translation. A multilingual provider is needed for semantic analysis in other languages.
+Type or paste text in any language. The hosted demo also offers browser dictation in supported browsers. Your browser may send audio to its speech recognition service. Review the transcript before applying it to the request. You can enter a request in its original language and optionally supply an English translation. Verify the translation before starting analysis. The original request and verified translation are stored separately. Changing either text before capture clears translation verification. The analysis can interpret the translation, but an evidence quotation must match the original request exactly. The English mock can surface decisions from a translation. A multilingual provider is needed for semantic analysis in other languages.
 
 For local dictation, install the voice extra and prepare a multilingual Whisper model on the backend machine:
 
@@ -320,7 +320,7 @@ To seed a synthetic session for API demonstrations, run `make seed-demo`. The co
 
 ## Walk through the evidence and handoff
 
-The example opens a short walkthrough. After analysis, **Brief readiness** counts confirmed findings and open decisions separately. Use **View source context** on a quoted item to highlight the exact passage in the original request or verified client answer. **Decision history** shows recent saved decisions, including changes to approvals.
+The example opens a short walkthrough. After analysis, **Brief readiness** counts confirmed findings and open decisions separately. The copied brief includes the quoted original request, classified findings, checklist, and open client questions. Use **View source context** on a quoted item to highlight the exact passage in the original request or verified client answer. **Decision history** shows recent saved decisions, including changes to approvals.
 
 Reload the same tab to continue with saved questions, research, brief, and plan. The browser stores only the session ID in tab storage. Unsaved edits, microphone recordings, and open UI panels are temporary.
 

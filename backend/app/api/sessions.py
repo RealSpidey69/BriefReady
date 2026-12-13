@@ -10,6 +10,7 @@ from app.schemas.clarification import (
     ClarificationResult,
     ClarificationState,
     DraftPreview,
+    QuestionEdit,
     QuestionResponse,
 )
 from app.schemas.domain import (
@@ -24,7 +25,7 @@ from app.schemas.domain import (
 )
 from app.schemas.plan import PlanDecision, PlanView
 from app.schemas.research import ResearchResult
-from app.schemas.workspace import ActivityEntry, WorkspaceSnapshot
+from app.schemas.workspace import ActivityEntry, ReviewResult, WorkspaceSnapshot
 from app.services.analysis import AnalysisInputError, Analyzer
 from app.services.brief import BriefConflict, BriefService
 from app.services.clarification import ClarificationConflict, Clarifier
@@ -125,6 +126,7 @@ def session_router(
             ("Question", "question_edit"): "Corrected answer reviewed",
             ("Question", "question_reject"): "Clarification rejected",
             ("Question", "question_defer"): "Clarification deferred",
+            ("Question", "question_reworded"): "Client question edited",
             ("Question", "answer_corrected"): "Client answer corrected",
             ("Question", "question_settled_by_other_answer"): (
                 "Decision settled by another answer"
@@ -225,6 +227,17 @@ def session_router(
         except NotFoundError as error:
             raise HTTPException(status_code=404, detail="Session not found") from error
 
+    @router.patch(
+        "/{session_id}/questions/{question_id}", response_model=ClarificationState
+    )
+    def edit_question(session_id: str, question_id: str, edit: QuestionEdit):
+        try:
+            return clarifier.edit_question(session_id, question_id, edit)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        except ClarificationConflict as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+
     @router.post(
         "/{session_id}/questions/{question_id}/respond",
         response_model=ClarificationResult,
@@ -279,6 +292,23 @@ def session_router(
             raise HTTPException(status_code=404, detail="Session not found") from error
         except AnalysisInputError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
+
+    @router.post("/{session_id}/analyse/review", response_model=ReviewResult)
+    def analyse_review(session_id: str):
+        analysis = analyse(session_id)
+        if not analysis.items:
+            return ReviewResult(**analysis.model_dump())
+        try:
+            clarification = clarifier.generate(session_id)
+            brief = briefs.refine(session_id)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        return ReviewResult(
+            **analysis.model_dump(exclude={"items"}),
+            items=clarification.items,
+            clarification=clarification,
+            brief=brief,
+        )
 
     @router.get("/{session_id}", response_model=SessionDetail)
     def get_session(session_id: str):
