@@ -3,6 +3,7 @@ from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.schemas.brief import BriefView
 from app.schemas.domain import AcceptanceCriterion, Milestone
 
 
@@ -32,3 +33,16 @@ class PlanView(BaseModel):
     criteria: list[AcceptanceCriterion]
     definition_of_done: list[AcceptanceCriterion]
     approved_definition_of_done: list[AcceptanceCriterion]
+
+
+class PlanPreviewStep(BaseModel):
+    phase: str
+    title: str
+    owner: Literal["team", "client"]
+
+
+class ApproveAllResult(BaseModel):
+    """The approved brief and its fully approved plan, from one action."""
+
+    brief: BriefView
+    plan: PlanView

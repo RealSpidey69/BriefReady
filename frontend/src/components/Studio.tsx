@@ -1,0 +1,986 @@
+import { apiFetch } from '../api';
+import { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { savedSession, saveSession } from '../session';
+import ActivityTimeline from './ActivityTimeline';
+import AnswererChoice from './AnswererChoice';
+import BrowserVoiceCapture from './BrowserVoiceCapture';
+import HighlightedRequest from './HighlightedRequest';
+import PlanEditor, { type Plan } from './PlanEditor';
+import ProposalDocument from './ProposalDocument';
+import VoiceCapture from './VoiceCapture';
+import { savedAnswerer, type Answerer } from './answerer';
+import { proposalDate, type Proposal } from './proposal';
+
+const EXAMPLE =
+  'Hi, I run a small bakery in Pune. I need an online store where customers can order cakes, pay with UPI, and pick a delivery slot. Should work on phones. Budget is around 40k and we want it before Diwali.';
+
+type Item = {
+  id: string;
+  label: string;
+  classification: 'Confirmed' | 'Unclear' | 'Missing';
+  quotation: string | null;
+  source_type?: string;
+};
+type Question = { id: string; text: string; item_id: string; status: string };
+type Answered = { id: string; text: string; label: string; answer: string };
+type Submission = { question_id: string; source_id: string; text: string };
+type Field = {
+  item_id: string;
+  label: string;
+  value: string;
+  quotation: string | null;
+};
+type Brief = {
+  revision: string;
+  status: 'DRAFT - not approved' | 'APPROVED';
+  fields: Field[];
+};
+type Snapshot = {
+  capture: { original_request: { text: string } };
+  analysis: { items: Item[] } | null;
+  questions: Question[] | null;
+  answered?: Answered[];
+  submissions?: Submission[];
+  brief: Brief | null;
+  plan: Plan | null;
+};
+type PreviewStep = { phase: string; title: string; owner: 'team' | 'client' };
+type Screen = 1 | 2 | 3 | 4;
+
+const STEPS = ['Describe', 'Clarify', 'Approve', 'Use'];
+
+class RequestError extends Error {}
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await apiFetch(path, {
+      ...init,
+      headers: init?.body ? { 'Content-Type': 'application/json' } : undefined,
+      signal: AbortSignal.timeout(125000),
+    });
+  } catch {
+    throw new RequestError(
+      'Couldn’t reach the server. Check your connection and try again.',
+    );
+  }
+  if (!response.ok) {
+    const problem = await response.json().catch(() => null);
+    if (response.status === 429)
+      throw new RequestError('Too many requests. Wait a minute and try again.');
+    throw new RequestError(
+      typeof problem?.detail === 'string'
+        ? problem.detail
+        : 'Something went wrong. Try again.',
+    );
+  }
+  return response.json();
+}
+
+function suggestedScreen(snapshot: Snapshot | null): Screen {
+  if (!snapshot?.analysis?.items.length) return 1;
+  if (snapshot.brief?.status === 'APPROVED') return 4;
+  if (snapshot.questions?.length) return 2;
+  return 3;
+}
+
+/** BriefReady's guided workspace: one screen per step, one main action each. */
+export default function Studio({
+  startWithExample = false,
+}: {
+  startWithExample?: boolean;
+}) {
+  const [sessionId, setSessionId] = useState<string | null>(savedSession);
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [screen, setScreen] = useState<Screen>(1);
+  const [loading, setLoading] = useState(!!savedSession());
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [text, setText] = useState(startWithExample ? EXAMPLE : '');
+  const [translation, setTranslation] = useState('');
+  const [translationChecked, setTranslationChecked] = useState(false);
+  const [voiceEnabled, setVoiceEnabled] = useState(false);
+  const [answerer, setAnswerer] = useState<Answerer | null>(null);
+
+  const refresh = useCallback(async (id: string, move = false) => {
+    const next = await call<Snapshot>(`/sessions/${id}/workspace`);
+    setSnapshot(next);
+    setText(next.capture.original_request.text);
+    if (move) setScreen(suggestedScreen(next));
+    return next;
+  }, []);
+
+  // Restore a saved session and learn which optional features are on.
+  useEffect(() => {
+    window.scrollTo?.(0, 0);
+    apiFetch('/health')
+      .then((response) => {
+        setVoiceEnabled(
+          response.headers.get('X-BriefReady-Voice') === 'enabled',
+        );
+      })
+      .catch(() => undefined);
+    const id = savedSession();
+    if (!id) return;
+    refresh(id, true)
+      .catch(() => {
+        // An old session (for example after the free server restarted).
+        saveSession(null);
+        setSessionId(null);
+      })
+      .finally(() => setLoading(false));
+  }, [refresh]);
+
+  useEffect(() => {
+    setAnswerer(sessionId ? savedAnswerer(sessionId) : null);
+  }, [sessionId]);
+
+  // While waiting on a client, check for their answers every 20 seconds.
+  const waiting = !!sessionId && answerer === 'client' && screen === 2;
+  useEffect(() => {
+    if (!waiting || !sessionId) return;
+    const timer = window.setInterval(
+      () => void refresh(sessionId).catch(() => undefined),
+      20000,
+    );
+    return () => window.clearInterval(timer);
+  }, [waiting, sessionId, refresh]);
+
+  async function run<T>(label: string, action: () => Promise<T>) {
+    setBusy(label);
+    setError('');
+    try {
+      return await action();
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : 'Something went wrong.',
+      );
+      return undefined;
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function analyse() {
+    await run('Reading your request…', async () => {
+      const created = await call<{
+        session: { id: string };
+      }>('/sessions', {
+        method: 'POST',
+        body: JSON.stringify({
+          original_request: text,
+          ...(translation.trim()
+            ? {
+                translation: {
+                  text: translation,
+                  verified: translationChecked,
+                },
+              }
+            : {}),
+        }),
+      });
+      const id = created.session.id;
+      const health = await apiFetch('/health').catch(() => null);
+      const research =
+        health?.headers.get('X-BriefReady-Research') === 'enabled';
+      await call(`/sessions/${id}/analyse/review`, { method: 'POST' });
+      if (research) {
+        // Research can add decisions the analysis missed; they become questions.
+        await call(`/sessions/${id}/research`, { method: 'POST' }).catch(
+          () => undefined,
+        );
+        await call(`/sessions/${id}/questions/generate`, {
+          method: 'POST',
+        }).catch(() => undefined);
+      }
+      saveSession(id);
+      setSessionId(id);
+      await refresh(id, true);
+    });
+  }
+
+  function startOver() {
+    saveSession(null);
+    setSessionId(null);
+    setSnapshot(null);
+    setText('');
+    setTranslation('');
+    setTranslationChecked(false);
+    setError('');
+    setNotice('');
+    setScreen(1);
+  }
+
+  const analysed = !!snapshot?.analysis?.items.length;
+  const approved = snapshot?.brief?.status === 'APPROVED';
+  const reachable = (n: Screen) =>
+    n === 1 || (analysed && (n !== 4 || approved));
+
+  return (
+    <div className="studio">
+      <header className="studio-bar">
+        <a className="brand" href="#top">
+          <span className="brand-mark" aria-hidden="true">
+            b.
+          </span>
+          BriefReady
+        </a>
+        {sessionId && (
+          <button
+            type="button"
+            className="button ghost small"
+            onClick={startOver}
+          >
+            New request
+          </button>
+        )}
+      </header>
+      <main className="studio-main">
+        <nav className="studio-progress" aria-label="Steps">
+          <ol>
+            {STEPS.map((name, index) => {
+              const n = (index + 1) as Screen;
+              return (
+                <li
+                  key={name}
+                  className={n <= screen ? 'on' : undefined}
+                  aria-current={n === screen ? 'step' : undefined}
+                >
+                  <button
+                    type="button"
+                    disabled={!reachable(n) || !!busy}
+                    onClick={() => setScreen(n)}
+                  >
+                    {n} {name}
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </nav>
+        <div className="studio-card">
+          {loading ? (
+            <p role="status">Loading your request…</p>
+          ) : screen === 1 ? (
+            <Describe
+              text={text}
+              setText={setText}
+              locked={analysed}
+              translation={translation}
+              setTranslation={setTranslation}
+              translationChecked={translationChecked}
+              setTranslationChecked={setTranslationChecked}
+              voiceEnabled={voiceEnabled}
+              busy={busy}
+              onAnalyse={() => void analyse()}
+              onContinue={() => setScreen(suggestedScreen(snapshot))}
+              onStartOver={startOver}
+            />
+          ) : screen === 2 && snapshot && sessionId ? (
+            <Clarify
+              sessionId={sessionId}
+              snapshot={snapshot}
+              answerer={answerer}
+              setAnswerer={setAnswerer}
+              busy={busy}
+              run={run}
+              refresh={() => refresh(sessionId)}
+              notice={notice}
+              setNotice={setNotice}
+              onContinue={() => setScreen(3)}
+            />
+          ) : screen === 3 && snapshot && sessionId ? (
+            <Approve
+              sessionId={sessionId}
+              snapshot={snapshot}
+              busy={busy}
+              run={run}
+              refresh={() => refresh(sessionId)}
+              onBack={() => setScreen(2)}
+              onApproved={() => setScreen(4)}
+            />
+          ) : screen === 4 && snapshot && sessionId ? (
+            <Use
+              sessionId={sessionId}
+              snapshot={snapshot}
+              onReapprove={() => setScreen(3)}
+              onStartOver={startOver}
+              refresh={() => refresh(sessionId)}
+            />
+          ) : null}
+          {busy && (
+            <p role="status" className="studio-busy">
+              {busy}
+            </p>
+          )}
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+type Run = <T>(
+  label: string,
+  action: () => Promise<T>,
+) => Promise<T | undefined>;
+
+function Describe({
+  text,
+  setText,
+  locked,
+  translation,
+  setTranslation,
+  translationChecked,
+  setTranslationChecked,
+  voiceEnabled,
+  busy,
+  onAnalyse,
+  onContinue,
+  onStartOver,
+}: {
+  text: string;
+  setText: (value: string) => void;
+  locked: boolean;
+  translation: string;
+  setTranslation: (value: string) => void;
+  translationChecked: boolean;
+  setTranslationChecked: (value: boolean) => void;
+  voiceEnabled: boolean;
+  busy: string;
+  onAnalyse: () => void;
+  onContinue: () => void;
+  onStartOver: () => void;
+}) {
+  const Dictation = voiceEnabled ? VoiceCapture : BrowserVoiceCapture;
+  if (locked)
+    return (
+      <>
+        <h1>Your request</h1>
+        <p className="studio-sub">
+          This is kept exactly as written. To change it, start a new request.
+        </p>
+        <blockquote className="studio-quote" dir="auto">
+          “{text}”
+        </blockquote>
+        <div className="studio-row">
+          <button type="button" className="text-button" onClick={onStartOver}>
+            Start a new request
+          </button>
+          <button type="button" className="button" onClick={onContinue}>
+            Continue →
+          </button>
+        </div>
+      </>
+    );
+  return (
+    <>
+      <h1>What do you want built?</h1>
+      <p className="studio-sub">
+        Paste the request in your own words, or your client’s. We’ll find what’s
+        clear and what’s missing.
+      </p>
+      <label className="sr-only" htmlFor="request">
+        Your request
+      </label>
+      <textarea
+        id="request"
+        dir="auto"
+        rows={7}
+        maxLength={20000}
+        value={text}
+        disabled={!!busy}
+        placeholder="Build a modern website quickly."
+        onChange={(event) => setText(event.target.value)}
+      />
+      <div className="studio-row">
+        <div className="studio-links">
+          <button
+            type="button"
+            className="text-button"
+            disabled={!!busy}
+            onClick={() => setText(EXAMPLE)}
+          >
+            Try an example
+          </button>
+        </div>
+        <button
+          type="button"
+          className="button"
+          disabled={!!busy || !text.trim()}
+          onClick={onAnalyse}
+        >
+          Find what’s missing →
+        </button>
+      </div>
+      <div className="studio-extras">
+        <Dictation disabled={!!busy} onUse={(original) => setText(original)} />
+        <details className="capture-option">
+          <summary>It’s in another language</summary>
+          <p className="result-note">
+            Keep the original above. Add an English translation here; quotes
+            still come from the original.
+          </p>
+          <label htmlFor="translation">English translation</label>
+          <textarea
+            id="translation"
+            dir="auto"
+            rows={3}
+            value={translation}
+            disabled={!!busy}
+            onChange={(event) => {
+              setTranslation(event.target.value);
+              setTranslationChecked(false);
+            }}
+          />
+          <label className="capture-check">
+            <input
+              type="checkbox"
+              checked={translationChecked}
+              disabled={!!busy || !translation.trim()}
+              onChange={(event) => setTranslationChecked(event.target.checked)}
+            />
+            I checked this translation
+          </label>
+        </details>
+      </div>
+    </>
+  );
+}
+
+function Clarify({
+  sessionId,
+  snapshot,
+  answerer,
+  setAnswerer,
+  busy,
+  run,
+  refresh,
+  notice,
+  setNotice,
+  onContinue,
+}: {
+  sessionId: string;
+  snapshot: Snapshot;
+  answerer: Answerer | null;
+  setAnswerer: (value: Answerer) => void;
+  busy: string;
+  run: Run;
+  refresh: () => Promise<Snapshot>;
+  notice: string;
+  setNotice: (value: string) => void;
+  onContinue: () => void;
+}) {
+  const items = snapshot.analysis?.items ?? [];
+  const open = snapshot.questions ?? [];
+  const answered = snapshot.answered ?? [];
+  const clear = items.filter((item) => item.classification === 'Confirmed');
+  const [showClear, setShowClear] = useState(false);
+  const [answer, setAnswer] = useState('');
+  const question = open[0];
+  const submission = (snapshot.submissions ?? []).find(
+    (entry) => entry.question_id === question?.id,
+  );
+
+  async function respond(action: 'accept' | 'defer' | 'reject', value = '') {
+    if (!question) return;
+    await run('Saving…', async () => {
+      const result = await call<{ also_updated?: string[] }>(
+        `/sessions/${sessionId}/questions/${question.id}/respond`,
+        { method: 'POST', body: JSON.stringify({ action, text: value }) },
+      );
+      setNotice(
+        result.also_updated?.length
+          ? `That answer also settled: ${result.also_updated.join(', ')}.`
+          : '',
+      );
+      setAnswer('');
+      await refresh();
+    });
+  }
+
+  return (
+    <>
+      <h1>
+        {open.length
+          ? `${open.length} ${open.length === 1 ? 'thing needs' : 'things need'} an answer`
+          : 'Everything is answered'}
+      </h1>
+      <div className="studio-chips">
+        <span className="chip ok">✓ {clear.length} already clear</span>
+        {!!open.length && (
+          <span className="chip warn">{open.length} to settle</span>
+        )}
+        <button
+          type="button"
+          className="text-button"
+          aria-expanded={showClear}
+          onClick={() => setShowClear(!showClear)}
+        >
+          {showClear ? 'Hide what we understood' : 'See what we understood'}
+        </button>
+      </div>
+      {showClear && (
+        <ul className="studio-understood">
+          {items.map((item) => (
+            <li key={item.id}>
+              <strong>{item.label}</strong>{' '}
+              <span className={`state ${item.classification.toLowerCase()}`}>
+                {item.classification === 'Confirmed'
+                  ? 'clear'
+                  : item.classification === 'Unclear'
+                    ? 'vague'
+                    : 'not mentioned'}
+              </span>
+              {item.quotation && (
+                <span className="studio-muted" dir="auto">
+                  {' '}
+                  “{item.quotation}”
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {!!open.length && (
+        <AnswererChoice
+          sessionId={sessionId}
+          answerer={answerer}
+          onChange={setAnswerer}
+        />
+      )}
+      {question ? (
+        <section className="studio-question" aria-labelledby="question-text">
+          <p className="studio-step-label">
+            QUESTION {answered.length + 1} OF {answered.length + open.length}
+            {question.status === 'deferred' ? ' · SKIPPED EARLIER' : ''}
+          </p>
+          <h2 id="question-text" dir="auto">
+            {question.text}
+          </h2>
+          {submission && (
+            <div className="client-submission">
+              <p>
+                <strong>Your client answered:</strong>{' '}
+                <span dir="auto">“{submission.text}”</span>
+              </p>
+              <button
+                type="button"
+                className="button small"
+                disabled={!!busy}
+                onClick={() => void respond('accept', submission.text)}
+              >
+                Use this answer
+              </button>
+            </div>
+          )}
+          <label className="sr-only" htmlFor="answer">
+            Answer
+          </label>
+          <textarea
+            id="answer"
+            dir="auto"
+            rows={3}
+            maxLength={2000}
+            value={answer}
+            disabled={!!busy}
+            placeholder={
+              answerer === 'client'
+                ? 'Waiting for your client, or type their answer'
+                : 'Type the answer'
+            }
+            onChange={(event) => setAnswer(event.target.value)}
+          />
+          <div className="studio-row">
+            <div className="studio-links">
+              <button
+                type="button"
+                className="text-button"
+                disabled={!!busy}
+                onClick={() => void respond('defer')}
+              >
+                Skip for now
+              </button>
+              <button
+                type="button"
+                className="text-button"
+                disabled={!!busy}
+                onClick={() => void respond('reject')}
+              >
+                Not relevant
+              </button>
+            </div>
+            <button
+              type="button"
+              className="button"
+              disabled={!!busy || !answer.trim()}
+              onClick={() => void respond('accept', answer)}
+            >
+              Save and next →
+            </button>
+          </div>
+        </section>
+      ) : null}
+      {notice && <p role="status">{notice}</p>}
+      {!!answered.length && (
+        <details className="studio-answered">
+          <summary>Answered ({answered.length})</summary>
+          <ul>
+            {answered.map((entry) => (
+              <li key={entry.id} dir="auto">
+                <span className="studio-muted">{entry.label}:</span>{' '}
+                {entry.answer}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <div className="studio-row studio-footer">
+        <span />
+        {open.length ? (
+          <button type="button" className="text-button" onClick={onContinue}>
+            Continue without answering the rest
+          </button>
+        ) : (
+          <button type="button" className="button" onClick={onContinue}>
+            Continue to approve →
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+
+function Approve({
+  sessionId,
+  snapshot,
+  busy,
+  run,
+  refresh,
+  onBack,
+  onApproved,
+}: {
+  sessionId: string;
+  snapshot: Snapshot;
+  busy: string;
+  run: Run;
+  refresh: () => Promise<Snapshot>;
+  onBack: () => void;
+  onApproved: () => void;
+}) {
+  const [brief, setBrief] = useState<Brief | null>(null);
+  const [preview, setPreview] = useState<PreviewStep[]>([]);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const sources = new Map(
+    (snapshot.analysis?.items ?? []).map((item) => [item.id, item.source_type]),
+  );
+
+  const load = useCallback(async () => {
+    // Bring the brief up to date with the latest answers, then preview the plan.
+    const next = await call<Brief>(`/sessions/${sessionId}/brief/refine`, {
+      method: 'POST',
+    });
+    setBrief(next);
+    setPreview(
+      await call<PreviewStep[]>(`/sessions/${sessionId}/plan/preview`),
+    );
+  }, [sessionId]);
+
+  useEffect(() => {
+    void run('Preparing your brief…', load);
+    // Load once when the screen opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [load]);
+
+  if (!brief) return null;
+  const agreed = brief.fields.filter((field) => field.quotation);
+  const open = brief.fields.filter((field) => !field.quotation);
+
+  async function saveEdit(field: Field) {
+    if (!brief) return;
+    await run('Saving…', async () => {
+      const next = await call<Brief>(`/sessions/${sessionId}/brief`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          revision: brief.revision,
+          values: { [field.item_id]: draft },
+        }),
+      });
+      setBrief(next);
+      setEditing(null);
+      setPreview(
+        await call<PreviewStep[]>(`/sessions/${sessionId}/plan/preview`),
+      );
+    });
+  }
+
+  async function approve() {
+    if (!brief) return;
+    const done = await run('Approving…', async () => {
+      await call(`/sessions/${sessionId}/approve`, {
+        method: 'POST',
+        body: JSON.stringify({ revision: brief.revision }),
+      });
+      await refresh();
+      return true;
+    });
+    if (done) onApproved();
+  }
+
+  return (
+    <>
+      <h1>Check and approve</h1>
+      <p className="studio-sub">
+        This is what you’re agreeing to build. Fix any wording, then approve.
+      </p>
+      <p className="studio-step-label">AGREED</p>
+      {agreed.length ? (
+        <ul className="studio-list">
+          {agreed.map((field) => (
+            <li key={field.item_id}>
+              {editing === field.item_id ? (
+                <div className="studio-edit">
+                  <label htmlFor={`edit-${field.item_id}`}>{field.label}</label>
+                  <input
+                    id={`edit-${field.item_id}`}
+                    dir="auto"
+                    value={draft}
+                    disabled={!!busy}
+                    onChange={(event) => setDraft(event.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="button small"
+                    disabled={!!busy || !draft.trim()}
+                    onClick={() => void saveEdit(field)}
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => setEditing(null)}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <span dir="auto">
+                    <span className="studio-muted">{field.label}:</span>{' '}
+                    {field.value}
+                    {sources.get(field.item_id) === 'client_response' && (
+                      <small className="studio-muted"> · answer</small>
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    className="text-button"
+                    disabled={!!busy}
+                    onClick={() => {
+                      setEditing(field.item_id);
+                      setDraft(field.value);
+                    }}
+                  >
+                    Edit
+                  </button>
+                </>
+              )}
+            </li>
+          ))}
+          {open.map((field) => (
+            <li key={field.item_id} className="studio-open">
+              <span>{field.label} — still open</span>
+              <button type="button" className="text-button" onClick={onBack}>
+                Answer
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>
+          Nothing is clear enough to agree yet.{' '}
+          <button type="button" className="text-button" onClick={onBack}>
+            Answer the questions first
+          </button>
+        </p>
+      )}
+      {!!preview.length && (
+        <>
+          <p className="studio-step-label">PLAN</p>
+          <ol className="studio-plan">
+            {preview.map((step, index) => (
+              <li key={index}>
+                {step.title}
+                {step.owner === 'client' && (
+                  <small className="studio-muted"> (client)</small>
+                )}
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+      <div className="studio-row studio-footer">
+        <span className="studio-muted">
+          You can edit single plan steps after approving.
+        </span>
+        <button
+          type="button"
+          className="button"
+          disabled={!!busy || !agreed.length}
+          onClick={() => void approve()}
+        >
+          Approve brief and plan ✓
+        </button>
+      </div>
+    </>
+  );
+}
+
+function Use({
+  sessionId,
+  snapshot,
+  onReapprove,
+  onStartOver,
+  refresh,
+}: {
+  sessionId: string;
+  snapshot: Snapshot;
+  onReapprove: () => void;
+  onStartOver: () => void;
+  refresh: () => Promise<Snapshot>;
+}) {
+  const [proposal, setProposal] = useState<Proposal | null>(null);
+  const [status, setStatus] = useState('');
+  const [fallback, setFallback] = useState('');
+  const [planVersion, setPlanVersion] = useState(0);
+
+  useEffect(() => {
+    call<Proposal>(`/sessions/${sessionId}/proposal`)
+      .then(setProposal)
+      .catch(() => setProposal(null));
+  }, [sessionId, planVersion]);
+
+  if (snapshot.brief?.status !== 'APPROVED')
+    return (
+      <>
+        <h1>Approve again to continue</h1>
+        <p className="studio-sub">
+          The brief changed since it was approved, so it needs another look.
+        </p>
+        <button type="button" className="button" onClick={onReapprove}>
+          Check and approve →
+        </button>
+      </>
+    );
+  if (!proposal) return <p role="status">Preparing your proposal…</p>;
+
+  async function copy() {
+    if (!proposal) return;
+    setFallback('');
+    try {
+      await navigator.clipboard.writeText(proposal.final_prompt);
+      setStatus('Final prompt copied.');
+    } catch {
+      setFallback(proposal.final_prompt);
+    }
+  }
+
+  function download() {
+    if (!proposal) return;
+    const title = document.title;
+    document.title = `BriefReady proposal – ${proposalDate(proposal.generated_on)}`;
+    try {
+      window.print();
+    } finally {
+      document.title = title;
+    }
+  }
+
+  const { counts } = proposal;
+  return (
+    <>
+      <h1>Ready to use</h1>
+      <p className="studio-sub">
+        Your {counts.words_before}-word request is now {counts.confirmed} agreed
+        requirements
+        {proposal.open_decisions.length
+          ? `, with ${proposal.open_decisions.length} still to confirm.`
+          : '.'}
+      </p>
+      <div className="studio-actions">
+        <button type="button" className="button" onClick={() => void copy()}>
+          Copy final prompt
+        </button>
+        <button type="button" className="button ghost" onClick={download}>
+          Download PDF proposal
+        </button>
+        <button type="button" className="button ghost" onClick={onStartOver}>
+          Start a new request
+        </button>
+      </div>
+      {status && <p role="status">{status}</p>}
+      {fallback && (
+        <textarea
+          aria-label="Final prompt to copy"
+          readOnly
+          rows={8}
+          value={fallback}
+        />
+      )}
+      <p className="studio-step-label">BEFORE AND AFTER</p>
+      <div className="studio-compare">
+        <section aria-label="Before">
+          <h3>Before</h3>
+          <HighlightedRequest proposal={proposal} />
+        </section>
+        <section aria-label="After">
+          <h3>After</h3>
+          <ul>
+            {proposal.requirements.map((item) => (
+              <li key={item.label} dir="auto">
+                <strong>{item.label}:</strong> {item.value}
+              </li>
+            ))}
+            {proposal.open_decisions.map((item) => (
+              <li key={`open-${item.label}`} className="studio-open">
+                {item.label}: still to confirm
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+      <details className="studio-details">
+        <summary>Details for reviewers</summary>
+        <h3>Final prompt as text</h3>
+        <pre dir="auto">{proposal.final_prompt}</pre>
+        <h3>Edit plan steps</h3>
+        <PlanEditor
+          sessionId={sessionId}
+          blocked={false}
+          initialPlan={snapshot.plan}
+          onBusy={(working) => {
+            if (!working) {
+              setPlanVersion((value) => value + 1);
+              void refresh().catch(() => undefined);
+            }
+          }}
+        />
+        <ActivityTimeline sessionId={sessionId} />
+      </details>
+      {createPortal(
+        <div className="proposal-print">
+          <ProposalDocument proposal={proposal} />
+        </div>,
+        document.body,
+      )}
+    </>
+  );
+}

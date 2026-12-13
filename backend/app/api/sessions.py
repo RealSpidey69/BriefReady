@@ -23,7 +23,12 @@ from app.schemas.domain import (
     SourceDocument,
     SourceType,
 )
-from app.schemas.plan import PlanDecision, PlanView
+from app.schemas.plan import (
+    ApproveAllResult,
+    PlanDecision,
+    PlanPreviewStep,
+    PlanView,
+)
 from app.schemas.proposal import ProposalView
 from app.schemas.research import ResearchResult
 from app.schemas.workspace import ActivityEntry, ReviewResult, WorkspaceSnapshot
@@ -216,6 +221,25 @@ def session_router(
         except NotFoundError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
         except BriefConflict as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+
+    @router.get("/{session_id}/plan/preview", response_model=list[PlanPreviewStep])
+    def preview_plan(session_id: str):
+        try:
+            return planner.preview(session_id)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+
+    @router.post("/{session_id}/approve", response_model=ApproveAllResult)
+    def approve_all(session_id: str, request: BriefRevision):
+        """Approve the brief and every plan step in one action."""
+        try:
+            brief = briefs.approve(session_id, request.revision)
+            plan = planner.approve_all(session_id)
+            return ApproveAllResult(brief=brief, plan=plan)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        except (BriefConflict, PlanConflict) as error:
             raise HTTPException(status_code=409, detail=str(error)) from error
 
     @router.get("/{session_id}/share", response_model=ShareLink)

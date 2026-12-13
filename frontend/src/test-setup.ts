@@ -6,3 +6,6 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
+
+// jsdom has no scrolling; the workspace scrolls to the top when it opens.
+window.scrollTo = () => {};

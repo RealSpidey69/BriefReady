@@ -138,16 +138,23 @@ Tests exercise the local model adapters with stubbed libraries and the LLM adapt
 
 The first schema-valid analysis is stored atomically as an immutable audit snapshot alongside its items. Repeating the endpoint returns that snapshot, including any unresolved items, without new provider calls or duplicate records. It is the initial analysis, not a view of later user edits. Failed schema/provider attempts are audited with no items and can be retried by calling the endpoint again. The clarification endpoints return current items, including updates made after the initial analysis.
 
-## Guided steps
+## The workspace: four screens
 
-After analysis the workspace shows four steps: **Understand**, **Answer**, **Review** and **Share**. A banner under the step headers says what to do next and has one button for it. Only the step you are working on is open; finished steps fold to a one-line summary such as “2 answered, 1 open” and reopen with **Open** or by choosing the step header. Folding never loses unsaved edits. The workspace moves to the next step by itself: Answer while questions are open, Review when none are, Share once the brief is approved. **Skip to review for now** lets you build and approve the brief with questions still open.
+Choose **Open the workspace** (or **Try the example**) on the landing page. The workspace opens on its own screen at `#app`, with one step at a time and one main button on each:
+
+1. **Describe**: paste the request and choose **Find what’s missing**. Dictation and an English translation for other languages are under the text box.
+2. **Clarify**: a summary of what is already clear, then the open questions one at a time. **Save and next** records the answer, **Skip for now** moves the question to the end, and **Not relevant** closes it. **See what we understood** lists every finding. Choose who answers (below).
+3. **Approve**: the agreed requirements (edit any wording inline), what is still open, and a preview of the plan. **Approve brief and plan** approves the brief and every plan step in one action (`POST /sessions/SESSION_ID/approve`; the preview is `GET /sessions/SESSION_ID/plan/preview`).
+4. **Use**: **Copy final prompt**, **Download PDF proposal**, and a before-and-after comparison. **Details for reviewers** holds the prompt as text, plan step editing and the decision history.
+
+The progress bar returns to earlier steps. **New request** starts again; a reload restores the current request. Evidence checks are unchanged: answers are still checked against the client’s words, and nothing is agreed until you approve. Research, when enabled, runs automatically after analysis and adds its questions to step 2.
 
 ### Who is answering?
 
-The Answer step asks who answers the questions:
+The Clarify step asks who answers the questions:
 
-- **I am**: type the answers yourself, for example when refining your own idea. Accepted answers count straight away.
-- **My client**: choose **Create client link** to get a private link, then **Copy link**, **Send on WhatsApp** or **Send by email**. The client opens a simple page that shows their request and the open questions, with nothing from your workspace. Their answers appear under each question as “Your client answered…” within about 20 seconds; choose **Use this answer** to apply it through the normal answer checks, or **Ignore**. You can still type an answer yourself. **Turn off link** stops it working, and creating a new link turns off the old one. Client answers do not count as evidence until you use them.
+- **I’ll answer**: type the answers yourself, for example when refining your own idea. Accepted answers count straight away.
+- **Ask my client**: choose **Create client link** to get a private link, then **Copy link**, **Send on WhatsApp** or **Send by email**. The client opens a simple page that shows their request and the open questions, with nothing from your workspace. Their answers appear on the question as “Your client answered…” within about 20 seconds; choose **Use this answer** to apply it through the normal answer checks. You can still type an answer yourself. **Turn off link** stops it working, and creating a new link turns off the old one. Client answers do not count as evidence until you use them.
 
 The choice is remembered for the session in this browser tab. API: `GET/POST/DELETE /sessions/SESSION_ID/share`, `GET/POST /answer/TOKEN` for the client page, `GET /sessions/SESSION_ID/questions`, and `POST /sessions/SESSION_ID/questions/QUESTION_ID/submissions/SOURCE_ID/dismiss`.
 

@@ -1,7 +1,11 @@
 import { apiFetch } from '../api';
 import { useEffect, useState } from 'react';
-import type { Answerer } from './Clarification';
-import { answerLink, saveAnswerer, shareMessage } from './answerer';
+import {
+  answerLink,
+  saveAnswerer,
+  shareMessage,
+  type Answerer,
+} from './answerer';
 
 function ClientLink({ sessionId }: { sessionId: string }) {
   const [token, setToken] = useState<string | null>(null);
@@ -143,15 +147,11 @@ export default function AnswererChoice({
       >
         {(
           [
-            [
-              'self',
-              'I am',
-              'Answer the questions here. Your answers count straight away.',
-            ],
+            ['self', 'I’ll answer', 'Type the answers here.'],
             [
               'client',
-              'My client',
-              'Send a private link. You review their answers before they count.',
+              'Ask my client',
+              'Send a link by WhatsApp or email. You check their answers.',
             ],
           ] as const
         ).map(([value, title, detail]) => (

@@ -11,7 +11,7 @@ from app.schemas.domain import (
     Session,
     now,
 )
-from app.schemas.plan import PlanDecision, PlanView
+from app.schemas.plan import PlanDecision, PlanPreviewStep, PlanView
 from app.services.storage import NotFoundError, Storage
 
 DONE_LABELS = {"definition of done", "acceptance criteria", "success criteria"}
@@ -199,6 +199,64 @@ class Planner:
                 )
             ],
         )
+
+    def preview(self, session_id: str) -> list[PlanPreviewStep]:
+        """The steps the plan will have, before the brief is approved.
+
+        Uses the same rules as propose() but writes nothing, so the approve
+        screen can show what one click will create.
+        """
+        with self.storage.transaction() as connection:
+            self.storage._get(connection, Session, session_id)
+            brief = next(
+                (
+                    b
+                    for b in self.storage._list(connection, Brief, session_id)
+                    if b.fields is not None
+                ),
+                None,
+            )
+            if brief is None:
+                return []
+            steps = []
+            for position, field in enumerate(brief.fields or []):
+                quotation = _scope_text(field)
+                if quotation is None:
+                    continue
+                kind = self._field_kind(connection, field)
+                if kind in ("deadline", "done", "budget"):
+                    continue
+                step = _milestone(kind, field.label, field.quotation or "", "default")
+                steps.append((step, position))
+        steps.sort(
+            key=lambda pair: (
+                PHASES.index(pair[0]["phase"])
+                if pair[0]["phase"] in PHASES
+                else len(PHASES),
+                pair[1],
+            )
+        )
+        return [
+            PlanPreviewStep(phase=s["phase"], title=s["title"], owner=s["owner"])
+            for s, _ in steps
+        ]
+
+    def approve_all(self, session_id: str) -> PlanView:
+        """Create the plan if needed and approve every proposed entry."""
+        plan = self.propose(session_id)
+        for kind, entries in (
+            ("milestones", plan.milestones),
+            ("criteria", plan.criteria),
+        ):
+            for entry in entries:
+                if entry.approval_status == ApprovalStatus.PROPOSED:
+                    plan = self.decide(
+                        session_id,
+                        kind,
+                        entry.id,
+                        PlanDecision(action="approve", revision=entry.updated_at),
+                    )
+        return plan
 
     def propose(self, session_id: str) -> PlanView:
         with self.storage.transaction() as connection:

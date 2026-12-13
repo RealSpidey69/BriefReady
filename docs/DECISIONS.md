@@ -153,3 +153,11 @@
 - Ask who is answering: the user themself (answers count immediately, as before) or a client through a private link. This serves both freelancers and people refining their own idea without separate products.
 - Store client links as append-only audit events holding a random token, so no schema migration is needed and the token is separate from the session ID (the session ID grants the whole workspace; the token only allows reading open questions and sending answers). Creating a new link or turning it off revokes the old token.
 - Store client answers as unverified client-response sources. They are not evidence until the user chooses **Use this answer**, which runs the normal answer flow (splitting, multi-decision updates, corrections). **Ignore** is an audit event, so nothing is deleted. The workspace polls every 20 seconds while waiting on a client.
+
+## Experimental: four-screen workspace
+
+- Replace the long single-page workspace (about 56 buttons visible at once) with its own screen of four steps: Describe, Clarify, Approve, Use. Each screen has one main action; reviewer tools (evidence details, plan step editing, history) sit under "Details for reviewers".
+- Ask questions one at a time with three plain actions mapped to the existing API: Save and next (accept), Skip for now (defer), Not relevant (reject).
+- Approve the brief and every plan step with one action (`POST /sessions/{id}/approve`). The brief approval still runs evidence validation first, and steps can be edited afterwards (editing returns a step to proposed). A read-only plan preview shows the steps before approval.
+- The screen reloads the saved session state after each action instead of patching local state, so what is shown always matches the server.
+- Run optional research automatically after analysis rather than as a separate button.

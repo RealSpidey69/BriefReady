@@ -14,7 +14,7 @@ describe('who is answering', () => {
     render(
       <AnswererChoice sessionId="s1" answerer={null} onChange={onChange} />,
     );
-    fireEvent.click(screen.getByRole('radio', { name: /I am/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /I’ll answer/ }));
     expect(onChange).toHaveBeenCalledWith('self');
     expect(savedAnswerer('s1')).toBe('self');
     expect(savedAnswerer('other')).toBeNull();

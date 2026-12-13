@@ -1,4 +1,4 @@
-import type { Answerer } from './Clarification';
+export type Answerer = 'self' | 'client';
 
 const key = (sessionId: string) => `briefready.answerer.${sessionId}`;
 
