@@ -138,6 +138,19 @@ Tests exercise the local model adapters with stubbed libraries and the LLM adapt
 
 The first schema-valid analysis is stored atomically as an immutable audit snapshot alongside its items. Repeating the endpoint returns that snapshot, including any unresolved items, without new provider calls or duplicate records. It is the initial analysis, not a view of later user edits. Failed schema/provider attempts are audited with no items and can be retried by calling the endpoint again. The clarification endpoints return current items, including updates made after the initial analysis.
 
+## Guided steps
+
+After analysis the workspace shows four steps: **Understand**, **Answer**, **Review** and **Share**. A banner under the step headers says what to do next and has one button for it. Only the step you are working on is open; finished steps fold to a one-line summary such as “2 answered, 1 open” and reopen with **Open** or by choosing the step header. Folding never loses unsaved edits. The workspace moves to the next step by itself: Answer while questions are open, Review when none are, Share once the brief is approved. **Skip to review for now** lets you build and approve the brief with questions still open.
+
+### Who is answering?
+
+The Answer step asks who answers the questions:
+
+- **I am**: type the answers yourself, for example when refining your own idea. Accepted answers count straight away.
+- **My client**: choose **Create client link** to get a private link, then **Copy link**, **Send on WhatsApp** or **Send by email**. The client opens a simple page that shows their request and the open questions, with nothing from your workspace. Their answers appear under each question as “Your client answered…” within about 20 seconds; choose **Use this answer** to apply it through the normal answer checks, or **Ignore**. You can still type an answer yourself. **Turn off link** stops it working, and creating a new link turns off the old one. Client answers do not count as evidence until you use them.
+
+The choice is remembered for the session in this browser tab. API: `GET/POST/DELETE /sessions/SESSION_ID/share`, `GET/POST /answer/TOKEN` for the client page, `GET /sessions/SESSION_ID/questions`, and `POST /sessions/SESSION_ID/questions/QUESTION_ID/submissions/SOURCE_ID/dismiss`.
+
 ## Clarify a request (Phase 4)
 
 Analysing a request opens a draft brief and generates questions under **Ask the client first**. Use **Edit question** to change its wording before sharing it. Questions about scope and timing appear first for the website example. Enter an answer in the client's own words, then choose **Accept answer** or **Save corrected answer**. **Reject** closes the question and leaves its item unresolved. **Defer** keeps the question available below open questions. Recognized vague answers leave the question open with a follow-up. **Preview draft** works with open or deferred questions and renders unresolved values as “To be confirmed.”

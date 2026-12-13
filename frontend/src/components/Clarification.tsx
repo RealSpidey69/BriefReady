@@ -17,6 +17,15 @@ export type Answered = {
   quotation: string | null;
 };
 
+export type Submission = {
+  question_id: string;
+  source_id: string;
+  text: string;
+  submitted_at: string;
+};
+
+export type Answerer = 'self' | 'client';
+
 export type Draft = {
   status: string;
   fields: { label: string; value: string }[];
@@ -27,11 +36,17 @@ function QuestionCard({
   busy,
   respond,
   editQuestion,
+  answerer,
+  submission,
+  dismissSubmission,
 }: {
   question: Question;
   busy: boolean;
   editQuestion?: (question: Question, text: string) => Promise<boolean>;
   respond: (id: string, action: AnswerAction, text: string) => Promise<boolean>;
+  answerer?: Answerer | null;
+  submission?: Submission;
+  dismissSubmission?: (submission: Submission) => Promise<boolean>;
 }) {
   const [text, setText] = useState('');
   const [wording, setWording] = useState<string | null>(null);
@@ -92,7 +107,43 @@ function QuestionCard({
       {question.status === 'deferred' && (
         <p className="result-note">Deferred</p>
       )}
-      <label htmlFor={`answer-${question.id}`}>Client’s answer</label>
+      {submission && (
+        <div
+          className="client-submission"
+          role="group"
+          aria-label="Answer from your client"
+        >
+          <p>
+            <strong>Your client answered:</strong>{' '}
+            <span dir="auto">“{submission.text}”</span>
+          </p>
+          <div className="clarification-actions">
+            <button
+              type="button"
+              className="button small"
+              disabled={busy}
+              onClick={() =>
+                void respond(question.id, 'accept', submission.text)
+              }
+            >
+              Use this answer
+            </button>
+            {dismissSubmission && (
+              <button
+                type="button"
+                className="text-button"
+                disabled={busy}
+                onClick={() => void dismissSubmission(submission)}
+              >
+                Ignore
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      <label htmlFor={`answer-${question.id}`}>
+        {answerer === 'self' ? 'Your answer' : 'Client’s answer'}
+      </label>
       <textarea
         dir="auto"
         id={`answer-${question.id}`}
@@ -213,9 +264,15 @@ export default function Clarification({
   preview,
   respond,
   editQuestion,
+  answerer = null,
+  submissions = [],
+  dismissSubmission,
 }: {
   sessionId: string;
   questions: Question[] | null;
+  answerer?: Answerer | null;
+  submissions?: Submission[];
+  dismissSubmission?: (submission: Submission) => Promise<boolean>;
   answered?: Answered[];
   notice?: string;
   draft: Draft | null;
@@ -254,7 +311,11 @@ export default function Clarification({
       aria-labelledby="clarification-title"
       aria-busy={busy}
     >
-      <h3 id="clarification-title">Ask the client first</h3>
+      <h3 id="clarification-title">
+        {answerer === 'self'
+          ? 'Answer these questions'
+          : 'Ask the client first'}
+      </h3>
       <div className="clarification-actions">
         <button
           className="button ghost small"
@@ -293,8 +354,9 @@ export default function Clarification({
       {!!questions?.length && (
         <>
           <p className="result-note">
-            Enter the client’s words. Use Save corrected answer if you’ve
-            corrected the text with the client.
+            {answerer === 'self'
+              ? 'Type your own answer. Accept answer makes it part of the brief.'
+              : 'Enter the client’s words. Use Save corrected answer if you’ve corrected the text with the client.'}
           </p>
           <ol className="question-list">
             {questions.map((question) => (
@@ -304,6 +366,11 @@ export default function Clarification({
                 busy={busy}
                 respond={respond}
                 editQuestion={editQuestion}
+                answerer={answerer}
+                submission={submissions.find(
+                  (item) => item.question_id === question.id,
+                )}
+                dismissSubmission={dismissSubmission}
               />
             ))}
           </ol>

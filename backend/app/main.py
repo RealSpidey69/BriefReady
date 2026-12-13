@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from app.api.answers import answer_router
 from app.api.limits import RequestLimits
 from app.api.sessions import session_router
 from app.api.voice import MAX_AUDIO_BYTES, voice_router
@@ -85,6 +86,8 @@ def create_app(
             else None,
         )
     )
+
+    application.include_router(answer_router(storage))
 
     if configuration.voice_enabled:
         application.include_router(

@@ -10,6 +10,7 @@ export default defineConfig({
       '/health': 'http://127.0.0.1:8004',
       '/transcribe': 'http://127.0.0.1:8004',
       '/sessions': 'http://127.0.0.1:8004',
+      '/answer': 'http://127.0.0.1:8004',
     },
   },
   test: {

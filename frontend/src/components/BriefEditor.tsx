@@ -1,7 +1,12 @@
 import { apiFetch } from '../api';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import PlanEditor, { type Plan } from './PlanEditor';
-import PromptReview from './PromptReview';
+
+export type ShareState = {
+  refreshKey: string;
+  dirty: boolean;
+  stale: boolean;
+};
 
 export type Brief = {
   revision: string;
@@ -25,6 +30,7 @@ export default function BriefEditor({
   initialPlan = null,
   originalRequest,
   questions = [],
+  onShareState,
 }: {
   sessionId: string;
   evidenceVersion: number;
@@ -35,6 +41,7 @@ export default function BriefEditor({
   initialPlan?: Plan | null;
   originalRequest?: string;
   questions?: readonly { text: string }[];
+  onShareState?: (state: ShareState | null) => void;
 }) {
   const [brief, setBrief] = useState<Brief | null>(initialBrief);
   const [version, setVersion] = useState(evidenceVersion);
@@ -47,6 +54,21 @@ export default function BriefEditor({
   const dirty = Object.keys(edits).length > 0;
   const stale = version !== evidenceVersion;
   const invalid = Object.values(edits).some((value) => !value.trim());
+  const refreshKey = brief
+    ? [
+        brief.revision,
+        brief.status,
+        version,
+        planVersion,
+        ...questions.map((question) => question.text),
+      ].join('|')
+    : '';
+  // The Share step shows the comparison and proposal for this brief.
+  useEffect(() => {
+    onShareState?.(
+      brief && originalRequest ? { refreshKey, dirty, stale } : null,
+    );
+  }, [onShareState, brief, originalRequest, refreshKey, dirty, stale]);
 
   async function change(action: 'refine' | 'save' | 'approve') {
     onBusy(true);
@@ -314,21 +336,6 @@ export default function BriefEditor({
             }
             onBusy(working);
           }}
-        />
-      )}
-      {brief && originalRequest && (
-        <PromptReview
-          sessionId={sessionId}
-          refreshKey={[
-            brief.revision,
-            brief.status,
-            version,
-            planVersion,
-            ...questions.map((question) => question.text),
-          ].join('|')}
-          dirty={dirty}
-          stale={stale}
-          blocked={blocked}
         />
       )}
     </section>

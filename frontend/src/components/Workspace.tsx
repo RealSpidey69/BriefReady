@@ -1,7 +1,12 @@
 import { apiFetch } from '../api';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Arrow from './Arrow';
-import BriefEditor, { type Brief } from './BriefEditor';
+import BriefEditor, { type Brief, type ShareState } from './BriefEditor';
+import PromptReview from './PromptReview';
+import AnswererChoice from './AnswererChoice';
+import { savedAnswerer } from './answerer';
+import GuidedSteps, { StepSection } from './GuidedSteps';
+import { currentStep, stepSummary, type Step } from './steps';
 import type { Plan } from './PlanEditor';
 import EvidenceInspector from './EvidenceInspector';
 import ActivityTimeline from './ActivityTimeline';
@@ -13,7 +18,9 @@ import Clarification, {
   type AnswerAction,
   type Draft,
   type Answered,
+  type Answerer,
   type Question,
+  type Submission,
 } from './Clarification';
 
 type Item = {
@@ -53,6 +60,7 @@ type Snapshot = {
   analysis: Analysis | null;
   questions: Question[] | null;
   answered?: Answered[];
+  submissions?: Submission[];
   brief: Brief | null;
   plan: Plan | null;
   research: Research | null;
@@ -61,6 +69,7 @@ type ClarificationState = {
   questions: Question[];
   items: Item[];
   answered?: Answered[];
+  submissions?: Submission[];
 };
 type EvidenceCheck = {
   item_id: string;
@@ -180,6 +189,14 @@ export default function Workspace({
   const [clarifying, setClarifying] = useState(false);
   const [questions, setQuestions] = useState<Question[] | null>(null);
   const [answered, setAnswered] = useState<Answered[]>([]);
+  const [submissions, setSubmissions] = useState<Submission[]>([]);
+  const [answerer, setAnswerer] = useState<Answerer | null>(null);
+  const [openStep, setOpenStep] = useState<Step>('answer');
+  const [shareState, setShareState] = useState<ShareState | null>(null);
+  const onShareState = useCallback(
+    (state: ShareState | null) => setShareState(state),
+    [],
+  );
   const [answerNotice, setAnswerNotice] = useState('');
   const [draft, setDraft] = useState<Draft | null>(null);
   const [filter, setFilter] = useState('All');
@@ -230,6 +247,7 @@ export default function Workspace({
         setResult(snapshot.analysis);
         setQuestions(snapshot.questions);
         setAnswered(snapshot.answered ?? []);
+        setSubmissions(snapshot.submissions ?? []);
         setInitialBrief(snapshot.brief);
         setInitialPlan(snapshot.plan);
         setInitialResearch(snapshot.research);
@@ -300,6 +318,7 @@ export default function Workspace({
       if (analysis.clarification) {
         setQuestions(analysis.clarification.questions);
         setAnswered(analysis.clarification.answered ?? []);
+        setSubmissions(analysis.clarification.submissions ?? []);
       }
       if (analysis.brief) {
         setInitialBrief(analysis.brief);
@@ -340,6 +359,9 @@ export default function Workspace({
       setValidation(null);
       setQuestions(null);
       setAnswered([]);
+      setSubmissions([]);
+      setAnswerer(null);
+      setShareState(null);
       setAnswerNotice('');
       setDraft(null);
       setBriefStatus('');
@@ -391,6 +413,7 @@ export default function Workspace({
         );
         setQuestions(state.questions);
         setAnswered(state.answered ?? []);
+        setSubmissions(state.submissions ?? []);
         setResult((current) => current && { ...current, items: state.items });
       }
     } catch {
@@ -418,6 +441,7 @@ export default function Workspace({
         },
       );
       setQuestions(state.questions);
+      setSubmissions(state.submissions ?? []);
       return true;
     } catch (cause) {
       setError(
@@ -453,6 +477,7 @@ export default function Workspace({
       });
       setQuestions(state.questions);
       setAnswered(state.answered ?? []);
+      setSubmissions(state.submissions ?? []);
       if (state.also_updated?.length)
         setAnswerNotice(
           `This answer also settled: ${state.also_updated.join(', ')}.`,
@@ -475,6 +500,80 @@ export default function Workspace({
     } finally {
       setClarifying(false);
     }
+  }
+
+  async function dismissSubmission(submission: Submission) {
+    if (!sessionId) return false;
+    setClarifying(true);
+    setError('');
+    try {
+      const state = await request<ClarificationState>(
+        `/sessions/${sessionId}/questions/${submission.question_id}/submissions/${submission.source_id}/dismiss`,
+        { method: 'POST' },
+      );
+      setQuestions(state.questions);
+      setSubmissions(state.submissions ?? []);
+      return true;
+    } catch {
+      setError('The client answer could not be ignored. Try again.');
+      return false;
+    } finally {
+      setClarifying(false);
+    }
+  }
+
+  // Remember who answers per session, so a reload keeps the choice.
+  useEffect(() => {
+    setAnswerer(sessionId ? savedAnswerer(sessionId) : null);
+  }, [sessionId]);
+
+  // While waiting on a client, check for their answers every 20 seconds.
+  const waitingOnClient =
+    !!sessionId && answerer === 'client' && !!questions?.length;
+  useEffect(() => {
+    if (!waitingOnClient || !sessionId) return;
+    const timer = window.setInterval(() => {
+      apiFetch(`/sessions/${sessionId}/questions`, {
+        signal: AbortSignal.timeout(10000),
+      })
+        .then((response) => (response.ok ? response.json() : null))
+        .then((state: ClarificationState | null) => {
+          if (state) setSubmissions(state.submissions ?? []);
+        })
+        .catch(() => undefined);
+    }, 20000);
+    return () => window.clearInterval(timer);
+  }, [waitingOnClient, sessionId]);
+
+  const progress = {
+    analysed: !!sessionId && !!result?.items.length,
+    generated: questions !== null,
+    open: questions?.length ?? 0,
+    answered: answered.length,
+    waiting: submissions.length,
+    briefStatus,
+  };
+  const step = currentStep(progress);
+  // Open the step the user should work on whenever it changes.
+  useEffect(() => {
+    if (step !== 'understand') setOpenStep(step);
+  }, [step]);
+
+  function openSection(next: Step) {
+    if (next === 'understand') {
+      document
+        .getElementById('request')
+        ?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    setOpenStep(next);
+    window.setTimeout(
+      () =>
+        document
+          .getElementById(`step-${next}`)
+          ?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }),
+      0,
+    );
   }
 
   const Dictation = voiceEnabled ? VoiceCapture : BrowserVoiceCapture;
@@ -518,39 +617,7 @@ export default function Workspace({
           </button>
         </div>
       )}
-      <nav className="workflow-stepper" aria-label="Brief workflow">
-        <ol>
-          {[
-            'Capture',
-            'Analyse',
-            'Research',
-            'Clarify',
-            'Refine',
-            'Plan',
-            'Review & copy',
-          ].map((stage, index) => {
-            const current = !sessionId
-              ? 0
-              : !result?.items.length
-                ? 1
-                : briefStatus === 'APPROVED'
-                  ? 5
-                  : briefStatus
-                    ? 4
-                    : 3;
-            return (
-              <li
-                key={stage}
-                aria-current={current === index ? 'step' : undefined}
-              >
-                <span>{stage}</span>
-                {[4, 5].includes(index) && <small>Human approval</small>}
-                {index === 2 && <small>Optional</small>}
-              </li>
-            );
-          })}
-        </ol>
-      </nav>
+      <GuidedSteps progress={progress} open={openStep} onOpen={openSection} />
       <div className="workbench-source">
         <div className="capture-panel">
           <div className="panel-label mono">
@@ -920,70 +987,148 @@ export default function Workspace({
       </div>
       {sessionId && !!result?.items.length && (
         <div className="workbench-decisions">
-          <section
-            className="readiness-summary"
-            aria-labelledby="readiness-title"
+          <StepSection
+            step="answer"
+            number={2}
+            title="Answer the open questions"
+            summary={stepSummary('answer', progress)}
+            open={openStep === 'answer'}
+            onOpen={openSection}
           >
-            <h3 id="readiness-title">Brief readiness</h3>
-            <dl>
-              <div>
-                <dt>Confirmed findings</dt>
-                <dd>{confirmed}</dd>
-              </div>
-              <div>
-                <dt>Open decisions</dt>
-                <dd>{openDecisions}</dd>
-              </div>
-              <div>
-                <dt>Brief</dt>
-                <dd>
-                  {briefStatus === 'APPROVED'
-                    ? 'Approved'
-                    : briefStatus
-                      ? 'Draft'
-                      : 'Not built'}
-                </dd>
-              </div>
-            </dl>
-          </section>
-          <BriefEditor
-            sessionId={sessionId}
-            evidenceVersion={evidenceVersion}
-            blocked={
-              busy || validating || clarifying || editingBrief || researching
-            }
-            onBusy={setEditingBrief}
-            onStatus={setBriefStatus}
-            initialBrief={initialBrief}
-            initialPlan={initialPlan}
-            originalRequest={text}
-            questions={questions ?? []}
-          />
-          {researchEnabled && (
-            <ResearchPanel
+            <AnswererChoice
               sessionId={sessionId}
+              answerer={answerer}
+              onChange={setAnswerer}
+            />
+            {researchEnabled && (
+              <ResearchPanel
+                sessionId={sessionId}
+                blocked={
+                  busy ||
+                  validating ||
+                  clarifying ||
+                  editingBrief ||
+                  researching
+                }
+                onBusy={setResearching}
+                onAdded={() => void clarify('generate')}
+                initialResearch={initialResearch}
+              />
+            )}
+            <Clarification
+              sessionId={sessionId}
+              questions={questions}
+              answered={answered}
+              notice={answerNotice}
+              draft={draft}
+              busy={
+                busy || validating || clarifying || editingBrief || researching
+              }
+              generate={() => clarify('generate')}
+              preview={() => clarify('draft')}
+              respond={respond}
+              editQuestion={editQuestion}
+              answerer={answerer}
+              submissions={submissions}
+              dismissSubmission={dismissSubmission}
+            />
+            {!questions?.length && (
+              <button
+                type="button"
+                className="button small"
+                onClick={() => openSection('review')}
+              >
+                Next: review the brief
+              </button>
+            )}
+            {!!questions?.length && (
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => openSection('review')}
+              >
+                Skip to review for now
+              </button>
+            )}
+          </StepSection>
+          <StepSection
+            step="review"
+            number={3}
+            title="Review and approve"
+            summary={stepSummary('review', progress)}
+            open={openStep === 'review'}
+            onOpen={openSection}
+          >
+            <section
+              className="readiness-summary"
+              aria-labelledby="readiness-title"
+            >
+              <h3 id="readiness-title">Brief readiness</h3>
+              <dl>
+                <div>
+                  <dt>Confirmed findings</dt>
+                  <dd>{confirmed}</dd>
+                </div>
+                <div>
+                  <dt>Open decisions</dt>
+                  <dd>{openDecisions}</dd>
+                </div>
+                <div>
+                  <dt>Brief</dt>
+                  <dd>
+                    {briefStatus === 'APPROVED'
+                      ? 'Approved'
+                      : briefStatus
+                        ? 'Draft'
+                        : 'Not built'}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+            <BriefEditor
+              sessionId={sessionId}
+              evidenceVersion={evidenceVersion}
               blocked={
                 busy || validating || clarifying || editingBrief || researching
               }
-              onBusy={setResearching}
-              onAdded={() => void clarify('generate')}
-              initialResearch={initialResearch}
+              onBusy={setEditingBrief}
+              onStatus={setBriefStatus}
+              initialBrief={initialBrief}
+              initialPlan={initialPlan}
+              originalRequest={text}
+              questions={questions ?? []}
+              onShareState={onShareState}
             />
-          )}
-          <Clarification
-            sessionId={sessionId}
-            questions={questions}
-            answered={answered}
-            notice={answerNotice}
-            draft={draft}
-            busy={
-              busy || validating || clarifying || editingBrief || researching
-            }
-            generate={() => clarify('generate')}
-            preview={() => clarify('draft')}
-            respond={respond}
-            editQuestion={editQuestion}
-          />
+          </StepSection>
+          <StepSection
+            step="share"
+            number={4}
+            title="Share"
+            summary={stepSummary('share', progress)}
+            open={openStep === 'share'}
+            onOpen={openSection}
+          >
+            {shareState ? (
+              <PromptReview
+                sessionId={sessionId}
+                refreshKey={shareState.refreshKey}
+                dirty={shareState.dirty}
+                stale={shareState.stale}
+                blocked={
+                  busy ||
+                  validating ||
+                  clarifying ||
+                  editingBrief ||
+                  researching
+                }
+              />
+            ) : (
+              <p className="result-note">
+                The final prompt and proposal appear here once the brief is
+                built.
+              </p>
+            )}
+          </StepSection>
           <ActivityTimeline sessionId={sessionId} />
         </div>
       )}

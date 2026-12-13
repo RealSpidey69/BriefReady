@@ -146,3 +146,10 @@
 - Serve the comparison and the proposal from one read-only endpoint, `GET /sessions/{id}/proposal`, so the panel, the copied prompt and the printed page show the same data. Vague phrases come from the immutable initial analysis snapshot, so they stay visible after answers replace an item's quote, and are marked settled when the item is now Confirmed.
 - Build the final prompt from a fixed template filled only with brief wording, open questions and approved plan steps. No model call is involved, so the prompt cannot add scope that the workflow did not approve.
 - Make the PDF with the browser's print-to-PDF instead of a server-side PDF library. It needs no new dependency, works on the free hosting tier, and renders every script the browser can show (Hindi, Tamil, ₹). A body-level copy of the proposal is the only thing printed. The trade-off is one extra click in the print dialog.
+
+## Workflow improvement: guided steps and client answer links
+
+- Show the workflow as four guided steps (Understand, Answer, Review, Share) with a next-action banner, because users could not tell what to do next and the questions sat below the brief. The current step is derived from saved state, so it is correct after a reload. Folded steps stay mounted so unsaved brief edits survive.
+- Ask who is answering: the user themself (answers count immediately, as before) or a client through a private link. This serves both freelancers and people refining their own idea without separate products.
+- Store client links as append-only audit events holding a random token, so no schema migration is needed and the token is separate from the session ID (the session ID grants the whole workspace; the token only allows reading open questions and sending answers). Creating a new link or turning it off revokes the old token.
+- Store client answers as unverified client-response sources. They are not evidence until the user chooses **Use this answer**, which runs the normal answer flow (splitting, multi-decision updates, corrections). **Ignore** is an audit event, so nothing is deleted. The workspace polls every 20 seconds while waiting on a client.

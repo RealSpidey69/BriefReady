@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import BriefEditor from './BriefEditor';
 
@@ -74,8 +74,11 @@ it('keeps open fields read-only and requires saving edits before approval', asyn
     return briefResponses.shift();
   });
   vi.stubGlobal('fetch', fetcher);
+  const onShareState = vi.fn();
+  const lastShare = () => onShareState.mock.calls.at(-1)?.[0];
   render(
     <BriefEditor
+      onShareState={onShareState}
       sessionId="s1"
       evidenceVersion={0}
       originalRequest={'Build a website.\n The deadline is open.'}
@@ -90,31 +93,14 @@ it('keeps open fields read-only and requires saving edits before approval', asyn
   expect(
     screen.queryByRole('textbox', { name: 'Deadline' }),
   ).not.toBeInTheDocument();
-  const comparison = await screen.findByRole('region', {
-    name: 'Initial prompt vs final prompt',
-  });
-  expect(
-    within(comparison).getByRole('region', {
-      name: 'Initial prompt · from the client',
-    }),
-  ).toHaveTextContent('Build a website. The deadline is open.');
-  const copy = within(comparison).getByRole('button', {
-    name: 'Copy final prompt',
-  });
-  expect(copy).toBeEnabled();
-
-  // Unsaved edits make the comparison out of date until they are saved.
+  // The Share step gets the brief state: unsaved edits make it out of date.
+  expect(lastShare()).toMatchObject({ dirty: false, stale: false });
   fireEvent.change(website, { target: { value: 'Website' } });
-  expect(copy).toBeDisabled();
-  expect(
-    within(comparison).getByText(
-      'Save changes to update the final prompt and proposal.',
-    ),
-  ).toBeInTheDocument();
+  expect(lastShare()).toMatchObject({ dirty: true });
   expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   await screen.findByText('Changes saved.');
-  expect(copy).toBeEnabled();
+  expect(lastShare()).toMatchObject({ dirty: false });
   fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
   expect(
     await screen.findByText('APPROVED', { exact: true }),
