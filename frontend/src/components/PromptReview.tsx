@@ -1,141 +1,252 @@
-import { useState } from 'react';
-import type { Brief } from './BriefEditor';
+import { apiFetch } from '../api';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import ProposalDocument from './ProposalDocument';
+import { proposalDate, type Proposal } from './proposal';
 
-function formatPrompt(
-  brief: Brief,
-  questions: readonly { text: string }[],
-  edits: Record<string, string> = {},
-) {
-  const confirmed = brief.fields.filter((field) => field.quotation);
-  const open = brief.fields.filter((field) => !field.quotation);
-  const approved = brief.status === 'APPROVED' && !Object.keys(edits).length;
-  const lines = [
-    'Use these requirements to plan the requested project.',
-    ...(approved
-      ? []
-      : ['Review this draft with the requester before committing to work.']),
-    'Ask about open decisions before making commitments about scope, cost, or timing.',
-    '',
-    'Confirmed requirements',
-    ...(confirmed.length
-      ? confirmed.map(
-          (field) => `- ${field.label}: ${edits[field.item_id] ?? field.value}`,
-        )
-      : ['None confirmed yet.']),
-  ];
-
-  if (open.length) {
-    lines.push(
-      '',
-      'Open decisions',
-      ...open.map((field) => `- ${field.label}`),
+function HighlightedRequest({ proposal }: { proposal: Proposal }) {
+  // Offsets count Unicode characters, like the server, not UTF-16 units.
+  const points = Array.from(proposal.original_request);
+  const parts = [];
+  let cursor = 0;
+  for (const span of proposal.vague_spans) {
+    if (span.start < cursor || span.end > points.length) continue;
+    parts.push(points.slice(cursor, span.start).join(''));
+    parts.push(
+      <mark
+        key={span.start}
+        className={span.resolved ? 'vague resolved' : 'vague'}
+        title={
+          span.resolved
+            ? `${span.label}: settled by the client's answer`
+            : `${span.label}: still vague`
+        }
+      >
+        {points.slice(span.start, span.end).join('')}
+      </mark>,
     );
+    cursor = span.end;
   }
-  if (questions.length) {
-    lines.push(
-      '',
-      'Questions to ask',
-      ...questions.map((question, index) => `${index + 1}. ${question.text}`),
-    );
-  }
-  return lines.join('\n');
+  parts.push(points.slice(cursor).join(''));
+  return <p dir="auto">{parts}</p>;
 }
 
 export default function PromptReview({
-  originalRequest,
-  brief,
-  questions,
-  edits,
-  blocked,
+  sessionId,
+  refreshKey,
+  dirty,
   stale,
+  blocked,
 }: {
-  originalRequest: string;
-  brief: Brief;
-  questions: readonly { text: string }[];
-  edits: Record<string, string>;
-  blocked: boolean;
+  sessionId: string;
+  refreshKey: string;
+  dirty: boolean;
   stale: boolean;
+  blocked: boolean;
 }) {
-  const [copyResult, setCopyResult] = useState<{
-    prompt: string;
-    success: boolean;
-  } | null>(null);
-  const hasEdits = Object.keys(edits).length > 0;
-  const savedPrompt = formatPrompt(brief, questions);
-  const refinedPrompt = hasEdits
-    ? formatPrompt(brief, questions, edits)
-    : savedPrompt;
+  const [proposal, setProposal] = useState<Proposal | null>(null);
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
+  const [fallback, setFallback] = useState('');
+  const [preview, setPreview] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    apiFetch(`/sessions/${sessionId}/proposal`, {
+      signal: AbortSignal.timeout(15000),
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error();
+        const next: Proposal = await response.json();
+        if (active) {
+          setProposal(next);
+          setError('');
+        }
+      })
+      .catch(() => {
+        if (active) setError('The prompt comparison could not load.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [sessionId, refreshKey]);
+
+  if (!proposal)
+    return error ? (
+      <p className="error" role="alert">
+        {error}
+      </p>
+    ) : null;
+
+  const outdated = dirty || stale;
+  const { counts } = proposal;
 
   async function copyPrompt() {
+    if (!proposal) return;
+    setStatus('');
+    setFallback('');
     try {
-      await navigator.clipboard.writeText(savedPrompt);
-      setCopyResult({ prompt: savedPrompt, success: true });
+      await navigator.clipboard.writeText(proposal.final_prompt);
+      setStatus('Final prompt copied.');
     } catch {
-      setCopyResult({ prompt: savedPrompt, success: false });
+      setFallback(proposal.final_prompt);
+    }
+  }
+
+  function downloadPdf() {
+    if (!proposal) return;
+    const title = document.title;
+    // Browsers use the page title as the suggested PDF file name.
+    document.title = `BriefReady proposal – ${proposalDate(proposal.generated_on)}`;
+    try {
+      window.print();
+    } finally {
+      document.title = title;
     }
   }
 
   return (
-    <div className="prompt-review">
-      <section id="prompt-comparison" aria-labelledby="prompt-comparison-title">
-        <h4 id="prompt-comparison-title">Compare prompts</h4>
-        <div className="prompt-comparison">
-          <section
-            className="prompt-panel"
-            aria-labelledby="original-prompt-title"
-          >
-            <h5 id="original-prompt-title">Original request</h5>
-            <pre dir="auto">{originalRequest}</pre>
-          </section>
-          <section
-            className="prompt-panel"
-            aria-labelledby="refined-preview-title"
-          >
-            <h5 id="refined-preview-title">Refined prompt preview</h5>
-            <pre dir="auto">{refinedPrompt}</pre>
-          </section>
-        </div>
-      </section>
-
-      <section
-        className="prompt-panel final-prompt"
-        aria-labelledby="final-prompt-title"
-      >
-        <div className="prompt-panel-header">
-          <h4 id="final-prompt-title">Final refined prompt</h4>
+    <section
+      id="prompt-comparison"
+      className="prompt-review"
+      aria-labelledby="prompt-comparison-title"
+    >
+      <div className="prompt-panel-header">
+        <h4 id="prompt-comparison-title">Initial prompt vs final prompt</h4>
+        <div className="clarification-actions">
           <button
             type="button"
             className="button ghost small"
-            disabled={blocked || stale || hasEdits}
+            disabled={blocked || outdated}
             onClick={() => void copyPrompt()}
           >
-            Copy prompt
+            Copy final prompt
+          </button>
+          <button
+            type="button"
+            className="button ghost small"
+            aria-expanded={preview}
+            onClick={() => setPreview(!preview)}
+          >
+            {preview ? 'Hide proposal' : 'Preview proposal'}
+          </button>
+          <button
+            type="button"
+            className="button small"
+            disabled={blocked || outdated}
+            onClick={downloadPdf}
+          >
+            Download PDF proposal
           </button>
         </div>
-        {stale ? (
-          <p className="result-note">
-            Refresh the brief to update the final prompt.
-          </p>
-        ) : (
-          <>
+      </div>
+      <p className="result-note">
+        {dirty
+          ? 'Save changes to update the final prompt and proposal.'
+          : stale
+            ? 'Refresh the brief to bring in the latest client answers.'
+            : proposal.status === 'APPROVED'
+              ? 'From the approved brief.'
+              : 'From the saved draft. Approve the brief before sending it.'}
+      </p>
+
+      <dl className="prompt-counts">
+        <div>
+          <dt>Words</dt>
+          <dd>
+            {counts.words_before} → {counts.words_after}
+          </dd>
+        </div>
+        <div>
+          <dt>Decisions confirmed</dt>
+          <dd>
+            {counts.confirmed} of {counts.decisions}
+          </dd>
+        </div>
+        <div>
+          <dt>Vague phrases settled</dt>
+          <dd>
+            {counts.vague_resolved} of {counts.vague_found}
+          </dd>
+        </div>
+        <div>
+          <dt>Still open</dt>
+          <dd>{proposal.open_decisions.length}</dd>
+        </div>
+      </dl>
+
+      <div className="prompt-comparison">
+        <section
+          className="prompt-panel"
+          aria-labelledby="initial-prompt-title"
+        >
+          <h5 id="initial-prompt-title">Initial prompt · from the client</h5>
+          <HighlightedRequest proposal={proposal} />
+          {!!proposal.vague_spans.length && (
             <p className="result-note">
-              {hasEdits
-                ? 'Save changes to update this prompt.'
-                : brief.status === 'APPROVED'
-                  ? 'From the approved brief'
-                  : 'From the saved draft'}
+              <mark className="vague">Highlighted</mark> wording was vague.{' '}
+              <mark className="vague resolved">Ticked</mark> wording is now
+              settled by a client answer.
             </p>
-            <pre dir="auto">{savedPrompt}</pre>
-          </>
-        )}
-        {!hasEdits && !stale && copyResult?.prompt === savedPrompt && (
-          <p role="status">
-            {copyResult.success
-              ? 'Prompt copied.'
-              : 'Select the prompt text to copy it manually.'}
-          </p>
-        )}
-      </section>
-    </div>
+          )}
+        </section>
+        <section
+          className="prompt-panel final-prompt"
+          aria-labelledby="final-prompt-title"
+        >
+          <h5 id="final-prompt-title">
+            Final prompt · after clarifying with the client
+          </h5>
+          <ul className="prompt-requirements">
+            {proposal.requirements.map((item) => (
+              <li key={item.label} dir="auto">
+                <span>
+                  <strong>{item.label}:</strong> {item.value}
+                </span>
+                <span className={`source-tag ${item.source}`}>
+                  {item.source === 'answer' ? 'client answer' : 'request'}
+                </span>
+              </li>
+            ))}
+            {proposal.open_decisions.map((item) => (
+              <li key={`open-${item.label}`} dir="auto">
+                <span>
+                  <strong>{item.label}:</strong> to be confirmed
+                </span>
+                <span className="source-tag open">open</span>
+              </li>
+            ))}
+          </ul>
+          {!!proposal.done_when.length && (
+            <p dir="auto">
+              <strong>Done when:</strong> {proposal.done_when.join('; ')}
+            </p>
+          )}
+          <details>
+            <summary>Show the final prompt as text</summary>
+            <pre dir="auto">{proposal.final_prompt}</pre>
+          </details>
+        </section>
+      </div>
+
+      {status && <p role="status">{status}</p>}
+      {fallback && (
+        <textarea
+          dir="auto"
+          aria-label="Final prompt to copy"
+          readOnly
+          value={fallback}
+          rows={8}
+        />
+      )}
+      {preview && <ProposalDocument proposal={proposal} />}
+      {/* Printed instead of the page: a direct child of <body>, hidden on screen. */}
+      {createPortal(
+        <div className="proposal-print">
+          <ProposalDocument proposal={proposal} />
+        </div>,
+        document.body,
+      )}
+    </section>
   );
 }

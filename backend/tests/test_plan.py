@@ -259,3 +259,25 @@ def test_reworded_brief_fields_are_planned_and_custom_wording_is_checked(tmp_pat
             "1. Design and build the website — agreed: Build a website "
             "(client said: “website”)"
         ) in export
+
+
+def test_supplier_style_labels_name_the_thing_supplied():
+    from app.services.plan import _milestone
+
+    for label in ("Content owner", "Content provider", "Content provision"):
+        step = _milestone("inputs", label, "I will send the photos.", "default")
+        assert step["title"] == "Receive the content from the client"
+        assert step["owner"] == "client"
+
+
+def test_step_titles_lower_case_words_but_keep_acronyms():
+    from app.services.plan import _milestone
+
+    assert (
+        _milestone("feature", "UPI Payment", "pay with UPI", "default")["title"]
+        == "Add UPI payment"
+    )
+    assert (
+        _milestone("deliverable", "Online Store", "online store", "default")["title"]
+        == "Create the online store"
+    )

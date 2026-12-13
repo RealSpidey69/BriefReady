@@ -24,12 +24,14 @@ from app.schemas.domain import (
     SourceType,
 )
 from app.schemas.plan import PlanDecision, PlanView
+from app.schemas.proposal import ProposalView
 from app.schemas.research import ResearchResult
 from app.schemas.workspace import ActivityEntry, ReviewResult, WorkspaceSnapshot
 from app.services.analysis import AnalysisInputError, Analyzer
 from app.services.brief import BriefConflict, BriefService
 from app.services.clarification import ClarificationConflict, Clarifier
 from app.services.plan import PlanConflict, Planner
+from app.services.proposal import ProposalService
 from app.services.research import Researcher
 from app.services.storage import NotFoundError, Storage
 from app.services.validation import Validator
@@ -48,6 +50,8 @@ def session_router(
     briefs = BriefService(storage, validator.pipeline)
 
     planner = Planner(storage)
+
+    proposals = ProposalService(storage)
 
     if researcher is not None:
 
@@ -205,6 +209,13 @@ def session_router(
             raise HTTPException(status_code=404, detail=str(error)) from error
         except BriefConflict as error:
             raise HTTPException(status_code=409, detail=str(error)) from error
+
+    @router.get("/{session_id}/proposal", response_model=ProposalView)
+    def proposal(session_id: str):
+        try:
+            return proposals.build(session_id)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
 
     @router.get("/{session_id}/brief/export", response_class=PlainTextResponse)
     def export_brief(session_id: str, format: Literal["text", "markdown"] = "text"):

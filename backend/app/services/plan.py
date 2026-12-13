@@ -45,6 +45,14 @@ def _kind(label: str, item_type: str) -> str:
     return "feature"
 
 
+def phrase(label: str) -> str:
+    """A label as words inside a sentence: lower case, acronyms kept (UPI)."""
+    return " ".join(
+        word if len(word) > 1 and word.isupper() else word.lower()
+        for word in label.split()
+    )
+
+
 def _milestone(kind: str, label: str, quotation: str, wording: str) -> dict:
     """Title, phase and owner for a milestone; review wording is a demo step."""
     review = wording == "review"
@@ -52,11 +60,18 @@ def _milestone(kind: str, label: str, quotation: str, wording: str) -> dict:
     thing = (
         "the agreed scope"
         if name.casefold() == "project scope"
-        else (f"the {name[0].lower()}{name[1:]}" if name else "the agreed scope")
+        else (f"the {phrase(name)}" if name else "the agreed scope")
     )
     if kind == "inputs":
-        # "Content owner" names a decision; the step is about the content.
-        what = re.sub(r"\s*owner$", "", name, flags=re.I).casefold() or "inputs"
+        # Labels such as "Content owner" or "Content provision" name a
+        # decision about who supplies something; name the step after the
+        # thing supplied.
+        supplied = re.search(
+            r"\b(content|photos?|images?|assets?|copy|logo files?|text)\b",
+            name,
+            re.I,
+        )
+        what = supplied[1].casefold() if supplied else "inputs"
         client = bool(CLIENT_SPEAKER.search(quotation))
         title = (
             f"Confirm the {what} is ready"
@@ -84,9 +99,9 @@ def _milestone(kind: str, label: str, quotation: str, wording: str) -> dict:
         title = f"Demonstrate {thing} to the client" if review else f"Create {thing}"
         return {"title": title, "phase": "Build", "owner": "team"}
     title = (
-        f"Demonstrate {name.casefold()} to the client"
+        f"Demonstrate {phrase(name)} to the client"
         if review
-        else (f"Add {name.casefold()}")
+        else (f"Add {phrase(name)}")
     )
     return {"title": title, "phase": "Build", "owner": "team"}
 

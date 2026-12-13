@@ -42,6 +42,8 @@ export default function BriefEditor({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [copyFallback, setCopyFallback] = useState('');
+  // Bumped after each plan decision so the proposal shows approved steps.
+  const [planVersion, setPlanVersion] = useState(0);
   const dirty = Object.keys(edits).length > 0;
   const stale = version !== evidenceVersion;
   const invalid = Object.values(edits).some((value) => !value.trim());
@@ -295,16 +297,6 @@ export default function BriefEditor({
           rows={6}
         />
       )}
-      {brief && originalRequest && (
-        <PromptReview
-          originalRequest={originalRequest}
-          brief={brief}
-          questions={questions}
-          edits={edits}
-          blocked={blocked}
-          stale={stale}
-        />
-      )}
       {brief?.status === 'APPROVED' && !stale && (
         <PlanEditor
           key={brief.revision}
@@ -317,9 +309,26 @@ export default function BriefEditor({
             if (working) {
               setCopyFallback('');
               setNotice('');
+            } else {
+              setPlanVersion((value) => value + 1);
             }
             onBusy(working);
           }}
+        />
+      )}
+      {brief && originalRequest && (
+        <PromptReview
+          sessionId={sessionId}
+          refreshKey={[
+            brief.revision,
+            brief.status,
+            version,
+            planVersion,
+            ...questions.map((question) => question.text),
+          ].join('|')}
+          dirty={dirty}
+          stale={stale}
+          blocked={blocked}
         />
       )}
     </section>
