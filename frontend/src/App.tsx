@@ -68,7 +68,7 @@ export default function App() {
           </nav>
         )}
       </header>
-      <main>
+      <main className="landing">
         <section className="hero" id="top">
           <div className="wrap hero-grid">
             <div className="hero-copy">
