@@ -15,6 +15,7 @@ from app.config import Settings
 from app.db import check_database, initialize_database
 from app.llm.providers import Provider, select_provider
 from app.services.analysis import Analyzer
+from app.services.coach import AnswerCoach
 from app.services.research import Researcher
 from app.services.storage import Storage
 from app.services.validation import Validator, build_pipeline
@@ -71,11 +72,9 @@ def create_app(
         )
 
     storage = Storage(configuration.resolved_database_path)
-    analyzer = Analyzer(
-        storage,
-        provider if provider is not None else select_provider(configuration),
-        configuration.analysis_max_chars,
-    )
+    provider = provider if provider is not None else select_provider(configuration)
+    analyzer = Analyzer(storage, provider, configuration.analysis_max_chars)
+    coach = AnswerCoach(storage, provider)
     application.include_router(
         session_router(
             storage,
@@ -84,10 +83,11 @@ def create_app(
             Researcher(storage, web_enabled=configuration.research_web_enabled)
             if configuration.research_enabled
             else None,
+            coach,
         )
     )
 
-    application.include_router(answer_router(storage))
+    application.include_router(answer_router(storage, coach))
 
     if configuration.voice_enabled:
         application.include_router(

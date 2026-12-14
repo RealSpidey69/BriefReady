@@ -89,6 +89,29 @@ function fakeServer() {
         brief: approved ? brief() : null,
         plan: null,
       });
+    if (url.endsWith('/check')) {
+      const { text } = JSON.parse(String(init?.body));
+      return json(
+        /\d{4}/.test(text)
+          ? {
+              specific: true,
+              reason: null,
+              message: null,
+              needs: null,
+              suggestions: [],
+            }
+          : {
+              specific: false,
+              reason: 'missing:deadline',
+              message: 'It doesn’t give a date. A date lets us plan the work.',
+              needs: 'an exact date',
+              suggestions: [
+                'Live by 25 October 2027.',
+                'Launch by 1 November 2027.',
+              ],
+            },
+      );
+    }
     if (url.endsWith('/respond')) {
       questions = questions.slice(1);
       return json({ also_updated: [] });
@@ -216,6 +239,61 @@ describe('guided workspace', () => {
     expect(writeText).toHaveBeenCalledWith(
       'Plan and deliver the online store for a client.',
     );
+  });
+
+  it('helps turn a vague answer into a specific one before saving', async () => {
+    const { fetcher, calls } = fakeServer();
+    vi.stubGlobal('fetch', fetcher);
+    render(<Studio />);
+    fireEvent.change(screen.getByLabelText('Your request'), {
+      target: { value: request },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Find what’s missing →' }),
+    );
+    await screen.findByText('QUESTION 1 OF 2');
+
+    fireEvent.change(screen.getByLabelText('Answer'), {
+      target: { value: 'before Diwali' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save and next →' }));
+    expect(
+      await screen.findByText(/It doesn’t give a date/),
+    ).toBeInTheDocument();
+    // Nothing was saved yet.
+    expect(calls.some((c) => c.url.endsWith('/respond'))).toBe(false);
+
+    // Picking a suggestion fills the box; saving sends it as suggested wording.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Live by 25 October 2027.' }),
+    );
+    expect((screen.getByLabelText('Answer') as HTMLTextAreaElement).value).toBe(
+      'Live by 25 October 2027.',
+    );
+    expect(screen.queryByText(/It doesn’t give a date/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save and next →' }));
+    await screen.findByRole('heading', {
+      name: 'What budget should we work within?',
+    });
+    expect(calls.find((c) => c.url.endsWith('/q1/respond'))?.body).toEqual({
+      action: 'accept',
+      text: 'Live by 25 October 2027.',
+      suggested: true,
+    });
+
+    // Keeping a vague answer saves it as typed.
+    fireEvent.change(screen.getByLabelText('Answer'), {
+      target: { value: 'around 40k' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save and next →' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Use my answer anyway' }),
+    );
+    await screen.findByRole('button', { name: 'Continue to approve →' });
+    expect(calls.find((c) => c.url.endsWith('/q2/respond'))?.body).toEqual({
+      action: 'accept',
+      text: 'around 40k',
+    });
   });
 
   it('starts with the example when opened from Try the example', () => {

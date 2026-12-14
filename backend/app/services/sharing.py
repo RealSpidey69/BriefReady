@@ -44,6 +44,7 @@ class ClientView(BaseModel):
 class ClientAnswer(BaseModel):
     question_id: str = Field(min_length=1, max_length=100)
     text: str = Field(default="", max_length=2000)
+    suggested: bool = False
 
 
 class ClientSubmission(BaseModel):
@@ -189,7 +190,10 @@ class Sharing:
                         entity_id=answer.question_id,
                         action=SUBMITTED,
                         actor="client",
-                        details={"source_id": source.id},
+                        details={
+                            "source_id": source.id,
+                            **({"wording": "suggested"} if answer.suggested else {}),
+                        },
                     ),
                     insert=True,
                 )
@@ -224,6 +228,7 @@ def pending_submissions(storage: Storage, connection, session_id: str) -> dict:
                 "source_id": source_id,
                 "text": sources[source_id].text,
                 "submitted_at": event.created_at,
+                "suggested": event.details.get("wording") == "suggested",
             }
         elif (
             event.action == DISMISSED

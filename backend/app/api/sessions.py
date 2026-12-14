@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import PlainTextResponse
 
 from app.evidence.types import SessionValidation
+from app.llm.mock import MockProvider
 from app.schemas.analysis import AnalysisResult
 from app.schemas.brief import BriefEdit, BriefRevision, BriefView
 from app.schemas.clarification import (
@@ -35,6 +36,7 @@ from app.schemas.workspace import ActivityEntry, ReviewResult, WorkspaceSnapshot
 from app.services.analysis import AnalysisInputError, Analyzer
 from app.services.brief import BriefConflict, BriefService
 from app.services.clarification import ClarificationConflict, Clarifier
+from app.services.coach import AnswerCheck, AnswerCoach, AnswerText
 from app.services.plan import PlanConflict, Planner
 from app.services.proposal import ProposalService
 from app.services.research import Researcher
@@ -48,8 +50,10 @@ def session_router(
     analyzer: Analyzer,
     validator: Validator,
     researcher: Researcher | None = None,
+    coach: AnswerCoach | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/sessions", tags=["sessions"])
+    coach = coach or AnswerCoach(storage, MockProvider())
 
     clarifier = Clarifier(storage, validator, researcher)
 
@@ -163,6 +167,8 @@ def session_router(
         entries = []
         for event in reversed(events):
             description = descriptions.get((event.entity_type, event.action))
+            if description and event.details.get("wording") == "suggested":
+                description += " (chose a suggested wording)"
             if description:
                 entries.append(
                     ActivityEntry(
@@ -333,6 +339,22 @@ def session_router(
             ) from error
         except ClarificationConflict as error:
             raise HTTPException(status_code=409, detail=str(error)) from error
+
+    @router.post(
+        "/{session_id}/questions/{question_id}/check",
+        response_model=AnswerCheck,
+    )
+    def check_answer(session_id: str, question_id: str, answer: AnswerText):
+        """Say whether an answer is specific and suggest better wording.
+
+        Nothing is saved; respond saves the answer the person chooses.
+        """
+        try:
+            return coach.check_question(session_id, question_id, answer.text)
+        except NotFoundError as error:
+            raise HTTPException(
+                status_code=404, detail="Question or session not found"
+            ) from error
 
     @router.get("/{session_id}/brief/draft", response_model=DraftPreview)
     def draft_preview(session_id: str):

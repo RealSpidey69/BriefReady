@@ -161,3 +161,11 @@
 - Approve the brief and every plan step with one action (`POST /sessions/{id}/approve`). The brief approval still runs evidence validation first, and steps can be edited afterwards (editing returns a step to proposed). A read-only plan preview shows the steps before approval.
 - The screen reloads the saved session state after each action instead of patching local state, so what is shown always matches the server.
 - Run optional research automatically after analysis rather than as a separate button.
+
+## Help with vague answers
+
+- One rule-based check (`assess` in `services/clarification.py`) decides whether an answer settles its decision. Saving and the coaching hint both use it, so the hint never disagrees with the result.
+- The check is stricter than before: the answer's own part must not hedge (“maybe”, “soon”) and, for known decisions, must contain what the decision needs (a date for a deadline, an amount for a budget, page names, who supplies content, a “done when” condition, named colours or styles). Earlier, “before Diwali” confirmed a deadline.
+- AI only suggests wording, and only for vague answers. Every suggestion is checked by the same rules and screened for injected instructions; nothing counts until the person picks or edits it and saves. Evidence still quotes the saved answer.
+- Choosing a suggestion is recorded in the audit event (`wording: suggested`) and shown in the history.
+- A vague answer can still be kept: it is saved and the question stays open, so nobody is blocked.
