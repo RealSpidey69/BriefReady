@@ -1967,17 +1967,18 @@ mark.vague.resolved::after {
   border-color: var(--link);
 }
 
-.studio-compare h3 {
-  margin: 0 0 6px;
-  font-size: 0.875rem;
-  color: var(--muted);
+.studio-card .studio-compare h2 {
+  margin: 0 0 10px;
+  font-size: 1rem;
+  font-weight: 600;
 }
 
-.studio-compare ul {
+.studio-compare pre {
   margin: 0;
-  padding-left: 18px;
-  list-style: disc;
-  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  line-height: 1.6;
 }
 
 .studio-details {
@@ -1989,15 +1990,6 @@ mark.vague.resolved::after {
 .studio-details summary {
   cursor: pointer;
   color: var(--muted);
-}
-
-.studio-details pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font: inherit;
-  font-size: 0.875rem;
-  background: var(--canvas);
-  padding: 12px;
 }
 
 .studio-quote {

@@ -278,6 +278,12 @@ describe('guided workspace', () => {
     expect(
       await screen.findByRole('heading', { name: 'Ready to use' }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole('region', { name: 'Original request' }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole('region', { name: 'Final refined prompt' }),
+    ).toHaveTextContent('Plan and deliver the online store for a client.');
     expect(calls.find((c) => c.url.endsWith('/approve'))?.body).toEqual({
       revision: 'r1',
     });

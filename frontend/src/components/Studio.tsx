@@ -1357,26 +1357,14 @@ function Use({
           value={fallback}
         />
       )}
-      <p className="studio-step-label">BEFORE AND AFTER</p>
       <div className="studio-compare">
-        <section aria-label="Before">
-          <h3>Before</h3>
+        <section aria-labelledby="original-request-heading">
+          <h2 id="original-request-heading">Original request</h2>
           <HighlightedRequest proposal={proposal} />
         </section>
-        <section aria-label="After">
-          <h3>After</h3>
-          <ul>
-            {proposal.requirements.map((item) => (
-              <li key={item.label} dir="auto">
-                <strong>{item.label}:</strong> {item.value}
-              </li>
-            ))}
-            {proposal.open_decisions.map((item) => (
-              <li key={`open-${item.label}`} className="studio-open">
-                {item.label}: still to confirm
-              </li>
-            ))}
-          </ul>
+        <section aria-labelledby="refined-prompt-heading">
+          <h2 id="refined-prompt-heading">Final refined prompt</h2>
+          <pre dir="auto">{proposal.final_prompt}</pre>
         </section>
       </div>
       <section className="studio-client" aria-labelledby="client-work">
@@ -1394,8 +1382,6 @@ function Use({
       </section>
       <details className="studio-details">
         <summary>Details for reviewers</summary>
-        <h3>AI-ready prompt as text</h3>
-        <pre dir="auto">{proposal.final_prompt}</pre>
         <h3>Edit plan steps</h3>
         <PlanEditor
           sessionId={sessionId}
