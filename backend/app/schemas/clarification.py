@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -29,10 +30,20 @@ class AnsweredQuestion(BaseModel):
     quotation: str | None = None
 
 
+class PendingClientAnswer(BaseModel):
+    """A client's answer from a shared link, waiting for the user's review."""
+
+    question_id: str
+    source_id: str
+    text: str
+    submitted_at: datetime
+
+
 class ClarificationState(BaseModel):
     questions: list[Question]
     items: list[Item]
     answered: list[AnsweredQuestion] = Field(default_factory=list)
+    submissions: list[PendingClientAnswer] = Field(default_factory=list)
 
 
 class ClarificationResult(ClarificationState):

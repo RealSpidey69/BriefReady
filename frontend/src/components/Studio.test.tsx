@@ -1,0 +1,228 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import Studio from './Studio';
+
+const request =
+  'I need an online store. Budget is around 40k and we want it before Diwali.';
+
+type Call = { url: string; method: string; body: unknown };
+
+/** A small fake of the backend that follows the real request order. */
+function fakeServer() {
+  const calls: Call[] = [];
+  let questions = [
+    {
+      id: 'q1',
+      item_id: 'i2',
+      text: 'What date do you need it live by?',
+      status: 'open',
+    },
+    {
+      id: 'q2',
+      item_id: 'i3',
+      text: 'What budget should we work within?',
+      status: 'open',
+    },
+  ];
+  let approved = false;
+  const items = [
+    {
+      id: 'i1',
+      label: 'Online store',
+      classification: 'Confirmed',
+      quotation: 'online store',
+    },
+    {
+      id: 'i2',
+      label: 'Deadline',
+      classification: 'Unclear',
+      quotation: 'before Diwali',
+    },
+    {
+      id: 'i3',
+      label: 'Budget',
+      classification: 'Unclear',
+      quotation: 'around 40k',
+    },
+  ];
+  const brief = () => ({
+    revision: 'r1',
+    status: approved ? 'APPROVED' : 'DRAFT - not approved',
+    fields: [
+      {
+        item_id: 'i1',
+        label: 'Online store',
+        value: 'online store',
+        quotation: 'online store',
+      },
+      {
+        item_id: 'i2',
+        label: 'Deadline',
+        value: 'To be confirmed',
+        quotation: null,
+      },
+    ],
+  });
+  const json = (body: unknown) => ({
+    ok: true,
+    status: 200,
+    headers: new Headers(),
+    json: async () => body,
+  });
+  const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET';
+    calls.push({
+      url,
+      method,
+      body: init?.body ? JSON.parse(String(init.body)) : null,
+    });
+    if (url === '/health') return json({ status: 'ok', database: 'ok' });
+    if (url === '/sessions') return json({ session: { id: 's1' } });
+    if (url.endsWith('/analyse/review')) return json({ items });
+    if (url.endsWith('/workspace'))
+      return json({
+        capture: { original_request: { text: request } },
+        analysis: { items },
+        questions,
+        answered: [],
+        submissions: [],
+        brief: approved ? brief() : null,
+        plan: null,
+      });
+    if (url.endsWith('/respond')) {
+      questions = questions.slice(1);
+      return json({ also_updated: [] });
+    }
+    if (url.endsWith('/brief/refine')) return json(brief());
+    if (url.endsWith('/plan/preview'))
+      return json([
+        { phase: 'Build', title: 'Create the online store', owner: 'team' },
+      ]);
+    if (url.endsWith('/approve')) {
+      approved = true;
+      return json({ brief: brief(), plan: { milestones: [], criteria: [] } });
+    }
+    if (url.endsWith('/proposal'))
+      return json({
+        generated_on: '2026-12-14',
+        status: 'APPROVED',
+        title: 'Project proposal: online store',
+        original_request: request,
+        vague_spans: [],
+        requirements: [
+          {
+            label: 'Online store',
+            value: 'online store',
+            source: 'request',
+            client_quote: 'online store',
+          },
+        ],
+        open_decisions: [{ label: 'Deadline', question: null }],
+        plan: [],
+        done_when: [],
+        counts: {
+          words_before: 14,
+          words_after: 30,
+          confirmed: 1,
+          decisions: 2,
+          vague_found: 2,
+          vague_resolved: 0,
+        },
+        final_prompt: 'Plan and deliver the online store for a client.',
+      });
+    if (url.endsWith('/activity')) return json([]);
+    throw new Error(`Unexpected request ${method} ${url}`);
+  });
+  return { fetcher, calls };
+}
+
+beforeEach(() => sessionStorage.clear());
+afterEach(() => vi.unstubAllGlobals());
+
+describe('guided workspace', () => {
+  it('walks from describe to clarify, approve and use', async () => {
+    const { fetcher, calls } = fakeServer();
+    vi.stubGlobal('fetch', fetcher);
+    render(<Studio />);
+
+    // 1. Describe
+    expect(
+      screen.getByRole('heading', { name: 'What do you want built?' }),
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Your request'), {
+      target: { value: request },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Find what’s missing →' }),
+    );
+
+    // 2. Clarify: one question at a time.
+    expect(
+      await screen.findByRole('heading', { name: '2 things need an answer' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('✓ 1 already clear')).toBeInTheDocument();
+    expect(screen.getByText('QUESTION 1 OF 2')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', {
+        name: 'What date do you need it live by?',
+      }),
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Answer'), {
+      target: { value: 'Live by 20 October 2027.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save and next →' }));
+    expect(
+      await screen.findByRole('heading', {
+        name: 'What budget should we work within?',
+      }),
+    ).toBeInTheDocument();
+    expect(calls.find((c) => c.url.endsWith('/q1/respond'))?.body).toEqual({
+      action: 'accept',
+      text: 'Live by 20 October 2027.',
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Not relevant' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Continue to approve →' }),
+    );
+    expect(calls.find((c) => c.url.endsWith('/q2/respond'))?.body).toEqual({
+      action: 'reject',
+      text: '',
+    });
+
+    // 3. Approve: one button approves brief and plan.
+    expect(
+      await screen.findByRole('heading', { name: 'Check and approve' }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByText('Create the online store'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Deadline — still open')).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Approve brief and plan ✓' }),
+    );
+
+    // 4. Use
+    expect(
+      await screen.findByRole('heading', { name: 'Ready to use' }),
+    ).toBeInTheDocument();
+    expect(calls.find((c) => c.url.endsWith('/approve'))?.body).toEqual({
+      revision: 'r1',
+    });
+    expect(sessionStorage.getItem('briefready.activeSession')).toBe('s1');
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    fireEvent.click(screen.getByRole('button', { name: 'Copy final prompt' }));
+    expect(await screen.findByText('Final prompt copied.')).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith(
+      'Plan and deliver the online store for a client.',
+    );
+  });
+
+  it('starts with the example when opened from Try the example', () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    render(<Studio startWithExample />);
+    expect(
+      (screen.getByLabelText('Your request') as HTMLTextAreaElement).value,
+    ).toContain('bakery in Pune');
+  });
+});

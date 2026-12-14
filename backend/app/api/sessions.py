@@ -23,14 +23,22 @@ from app.schemas.domain import (
     SourceDocument,
     SourceType,
 )
-from app.schemas.plan import PlanDecision, PlanView
+from app.schemas.plan import (
+    ApproveAllResult,
+    PlanDecision,
+    PlanPreviewStep,
+    PlanView,
+)
+from app.schemas.proposal import ProposalView
 from app.schemas.research import ResearchResult
 from app.schemas.workspace import ActivityEntry, ReviewResult, WorkspaceSnapshot
 from app.services.analysis import AnalysisInputError, Analyzer
 from app.services.brief import BriefConflict, BriefService
 from app.services.clarification import ClarificationConflict, Clarifier
 from app.services.plan import PlanConflict, Planner
+from app.services.proposal import ProposalService
 from app.services.research import Researcher
+from app.services.sharing import ShareLink, Sharing
 from app.services.storage import NotFoundError, Storage
 from app.services.validation import Validator
 
@@ -48,6 +56,10 @@ def session_router(
     briefs = BriefService(storage, validator.pipeline)
 
     planner = Planner(storage)
+
+    proposals = ProposalService(storage)
+
+    sharing = Sharing(storage)
 
     if researcher is not None:
 
@@ -86,6 +98,7 @@ def session_router(
                         else None
                     ),
                     answered=current.answered,
+                    submissions=current.submissions,
                     brief=briefs._view(connection, brief) if brief else None,
                     plan=plan if plan and (plan.milestones or plan.criteria) else None,
                     research=(
@@ -127,6 +140,10 @@ def session_router(
             ("Question", "question_reject"): "Clarification rejected",
             ("Question", "question_defer"): "Clarification deferred",
             ("Question", "question_reworded"): "Client question edited",
+            ("Question", "client_answer_submitted"): "Client sent an answer",
+            ("Question", "client_answer_dismissed"): "Client answer ignored",
+            ("Session", "share_link_created"): "Client answer link created",
+            ("Session", "share_link_revoked"): "Client answer link turned off",
             ("Question", "answer_corrected"): "Client answer corrected",
             ("Question", "question_settled_by_other_answer"): (
                 "Decision settled by another answer"
@@ -206,6 +223,64 @@ def session_router(
         except BriefConflict as error:
             raise HTTPException(status_code=409, detail=str(error)) from error
 
+    @router.get("/{session_id}/plan/preview", response_model=list[PlanPreviewStep])
+    def preview_plan(session_id: str):
+        try:
+            return planner.preview(session_id)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+
+    @router.post("/{session_id}/approve", response_model=ApproveAllResult)
+    def approve_all(session_id: str, request: BriefRevision):
+        """Approve the brief and every plan step in one action."""
+        try:
+            brief = briefs.approve(session_id, request.revision)
+            plan = planner.approve_all(session_id)
+            return ApproveAllResult(brief=brief, plan=plan)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+        except (BriefConflict, PlanConflict) as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+
+    @router.get("/{session_id}/share", response_model=ShareLink)
+    def current_share(session_id: str):
+        try:
+            return sharing.current(session_id)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+
+    @router.post("/{session_id}/share", response_model=ShareLink)
+    def create_share(session_id: str):
+        try:
+            return sharing.create(session_id)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+
+    @router.delete("/{session_id}/share", response_model=ShareLink)
+    def revoke_share(session_id: str):
+        try:
+            return sharing.revoke(session_id)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+
+    @router.post(
+        "/{session_id}/questions/{question_id}/submissions/{source_id}/dismiss",
+        response_model=ClarificationState,
+    )
+    def dismiss_submission(session_id: str, question_id: str, source_id: str):
+        try:
+            sharing.dismiss(session_id, question_id, source_id)
+            return clarifier.state(session_id)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+
+    @router.get("/{session_id}/proposal", response_model=ProposalView)
+    def proposal(session_id: str):
+        try:
+            return proposals.build(session_id)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+
     @router.get("/{session_id}/brief/export", response_class=PlainTextResponse)
     def export_brief(session_id: str, format: Literal["text", "markdown"] = "text"):
         try:
@@ -217,6 +292,13 @@ def session_router(
     def export_questions(session_id: str, format: Literal["text", "markdown"] = "text"):
         try:
             return clarifier.export(session_id, markdown=format == "markdown")
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+
+    @router.get("/{session_id}/questions", response_model=ClarificationState)
+    def current_questions(session_id: str):
+        try:
+            return clarifier.state(session_id)
         except NotFoundError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
 

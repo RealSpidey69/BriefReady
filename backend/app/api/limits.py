@@ -52,6 +52,7 @@ class RequestLimits:
             path == "/transcribe"
             or path == "/sessions"
             or path.startswith("/sessions/")
+            or path.startswith("/answer/")
         )
         if not guarded or scope["method"] == "OPTIONS":
             await self.app(scope, receive, protected_send)

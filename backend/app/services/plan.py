@@ -11,7 +11,7 @@ from app.schemas.domain import (
     Session,
     now,
 )
-from app.schemas.plan import PlanDecision, PlanView
+from app.schemas.plan import PlanDecision, PlanPreviewStep, PlanView
 from app.services.storage import NotFoundError, Storage
 
 DONE_LABELS = {"definition of done", "acceptance criteria", "success criteria"}
@@ -45,6 +45,14 @@ def _kind(label: str, item_type: str) -> str:
     return "feature"
 
 
+def phrase(label: str) -> str:
+    """A label as words inside a sentence: lower case, acronyms kept (UPI)."""
+    return " ".join(
+        word if len(word) > 1 and word.isupper() else word.lower()
+        for word in label.split()
+    )
+
+
 def _milestone(kind: str, label: str, quotation: str, wording: str) -> dict:
     """Title, phase and owner for a milestone; review wording is a demo step."""
     review = wording == "review"
@@ -52,11 +60,18 @@ def _milestone(kind: str, label: str, quotation: str, wording: str) -> dict:
     thing = (
         "the agreed scope"
         if name.casefold() == "project scope"
-        else (f"the {name[0].lower()}{name[1:]}" if name else "the agreed scope")
+        else (f"the {phrase(name)}" if name else "the agreed scope")
     )
     if kind == "inputs":
-        # "Content owner" names a decision; the step is about the content.
-        what = re.sub(r"\s*owner$", "", name, flags=re.I).casefold() or "inputs"
+        # Labels such as "Content owner" or "Content provision" name a
+        # decision about who supplies something; name the step after the
+        # thing supplied.
+        supplied = re.search(
+            r"\b(content|photos?|images?|assets?|copy|logo files?|text)\b",
+            name,
+            re.I,
+        )
+        what = supplied[1].casefold() if supplied else "inputs"
         client = bool(CLIENT_SPEAKER.search(quotation))
         title = (
             f"Confirm the {what} is ready"
@@ -84,9 +99,9 @@ def _milestone(kind: str, label: str, quotation: str, wording: str) -> dict:
         title = f"Demonstrate {thing} to the client" if review else f"Create {thing}"
         return {"title": title, "phase": "Build", "owner": "team"}
     title = (
-        f"Demonstrate {name.casefold()} to the client"
+        f"Demonstrate {phrase(name)} to the client"
         if review
-        else (f"Add {name.casefold()}")
+        else (f"Add {phrase(name)}")
     )
     return {"title": title, "phase": "Build", "owner": "team"}
 
@@ -184,6 +199,64 @@ class Planner:
                 )
             ],
         )
+
+    def preview(self, session_id: str) -> list[PlanPreviewStep]:
+        """The steps the plan will have, before the brief is approved.
+
+        Uses the same rules as propose() but writes nothing, so the approve
+        screen can show what one click will create.
+        """
+        with self.storage.transaction() as connection:
+            self.storage._get(connection, Session, session_id)
+            brief = next(
+                (
+                    b
+                    for b in self.storage._list(connection, Brief, session_id)
+                    if b.fields is not None
+                ),
+                None,
+            )
+            if brief is None:
+                return []
+            steps = []
+            for position, field in enumerate(brief.fields or []):
+                quotation = _scope_text(field)
+                if quotation is None:
+                    continue
+                kind = self._field_kind(connection, field)
+                if kind in ("deadline", "done", "budget"):
+                    continue
+                step = _milestone(kind, field.label, field.quotation or "", "default")
+                steps.append((step, position))
+        steps.sort(
+            key=lambda pair: (
+                PHASES.index(pair[0]["phase"])
+                if pair[0]["phase"] in PHASES
+                else len(PHASES),
+                pair[1],
+            )
+        )
+        return [
+            PlanPreviewStep(phase=s["phase"], title=s["title"], owner=s["owner"])
+            for s, _ in steps
+        ]
+
+    def approve_all(self, session_id: str) -> PlanView:
+        """Create the plan if needed and approve every proposed entry."""
+        plan = self.propose(session_id)
+        for kind, entries in (
+            ("milestones", plan.milestones),
+            ("criteria", plan.criteria),
+        ):
+            for entry in entries:
+                if entry.approval_status == ApprovalStatus.PROPOSED:
+                    plan = self.decide(
+                        session_id,
+                        kind,
+                        entry.id,
+                        PlanDecision(action="approve", revision=entry.updated_at),
+                    )
+        return plan
 
     def propose(self, session_id: str) -> PlanView:
         with self.storage.transaction() as connection:

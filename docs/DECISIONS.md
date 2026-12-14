@@ -140,3 +140,24 @@
 - Let research add decisions the analysis missed. After analysis, each curated topic not covered by an existing item (same label, same decision kind, or shared word stem) becomes a Missing item from research with its curated question. Such items have no quote and can only become Confirmed through a verified client answer. Research also rewords open, unanswered questions that still use built-in wording. Each knowledge-base domain gained one or two decision topics analysis rarely produces (hosting and domain, maintenance, app-store publishing, existing brand assets, approval process, data privacy). Local research is enabled in `.env.example` and the free Render blueprint; live excerpts stay off by default.
 - Add an independent evaluation that runs any configured provider on ten new annotated cases and compares its raw output with the gated workflow, reporting supported output alongside unsupported commitments and refusals. Do not tune the mock to these cases; record its misses instead.
 - Update Vitest to 5.1.2 to clear the npm audit advisories (tinypool, @vitest/mocker). These were development-only; the production bundle was not affected.
+
+## Post-showcase: prompt comparison and PDF proposal
+
+- Serve the comparison and the proposal from one read-only endpoint, `GET /sessions/{id}/proposal`, so the panel, the copied prompt and the printed page show the same data. Vague phrases come from the immutable initial analysis snapshot, so they stay visible after answers replace an item's quote, and are marked settled when the item is now Confirmed.
+- Build the final prompt from a fixed template filled only with brief wording, open questions and approved plan steps. No model call is involved, so the prompt cannot add scope that the workflow did not approve.
+- Make the PDF with the browser's print-to-PDF instead of a server-side PDF library. It needs no new dependency, works on the free hosting tier, and renders every script the browser can show (Hindi, Tamil, ₹). A body-level copy of the proposal is the only thing printed. The trade-off is one extra click in the print dialog.
+
+## Workflow improvement: guided steps and client answer links
+
+- Show the workflow as four guided steps (Understand, Answer, Review, Share) with a next-action banner, because users could not tell what to do next and the questions sat below the brief. The current step is derived from saved state, so it is correct after a reload. Folded steps stay mounted so unsaved brief edits survive.
+- Ask who is answering: the user themself (answers count immediately, as before) or a client through a private link. This serves both freelancers and people refining their own idea without separate products.
+- Store client links as append-only audit events holding a random token, so no schema migration is needed and the token is separate from the session ID (the session ID grants the whole workspace; the token only allows reading open questions and sending answers). Creating a new link or turning it off revokes the old token.
+- Store client answers as unverified client-response sources. They are not evidence until the user chooses **Use this answer**, which runs the normal answer flow (splitting, multi-decision updates, corrections). **Ignore** is an audit event, so nothing is deleted. The workspace polls every 20 seconds while waiting on a client.
+
+## Experimental: four-screen workspace
+
+- Replace the long single-page workspace (about 56 buttons visible at once) with its own screen of four steps: Describe, Clarify, Approve, Use. Each screen has one main action; reviewer tools (evidence details, plan step editing, history) sit under "Details for reviewers".
+- Ask questions one at a time with three plain actions mapped to the existing API: Save and next (accept), Skip for now (defer), Not relevant (reject).
+- Approve the brief and every plan step with one action (`POST /sessions/{id}/approve`). The brief approval still runs evidence validation first, and steps can be edited afterwards (editing returns a step to proposed). A read-only plan preview shows the steps before approval.
+- The screen reloads the saved session state after each action instead of patching local state, so what is shown always matches the server.
+- Run optional research automatically after analysis rather than as a separate button.

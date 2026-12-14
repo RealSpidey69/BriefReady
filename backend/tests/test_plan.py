@@ -259,3 +259,52 @@ def test_reworded_brief_fields_are_planned_and_custom_wording_is_checked(tmp_pat
             "1. Design and build the website — agreed: Build a website "
             "(client said: “website”)"
         ) in export
+
+
+def test_supplier_style_labels_name_the_thing_supplied():
+    from app.services.plan import _milestone
+
+    for label in ("Content owner", "Content provider", "Content provision"):
+        step = _milestone("inputs", label, "I will send the photos.", "default")
+        assert step["title"] == "Receive the content from the client"
+        assert step["owner"] == "client"
+
+
+def test_step_titles_lower_case_words_but_keep_acronyms():
+    from app.services.plan import _milestone
+
+    assert (
+        _milestone("feature", "UPI Payment", "pay with UPI", "default")["title"]
+        == "Add UPI payment"
+    )
+    assert (
+        _milestone("deliverable", "Online Store", "online store", "default")["title"]
+        == "Create the online store"
+    )
+
+
+def test_preview_and_one_click_approval(tmp_path):
+    with TestClient(create_app(Settings(database_path=tmp_path / "one.db"))) as client:
+        sid = client.post("/sessions", json={"original_request": BAKERY}).json()[
+            "session"
+        ]["id"]
+        root = f"/sessions/{sid}"
+        client.post(f"{root}/analyse")
+        brief = client.post(f"{root}/brief/refine").json()
+        # The preview shows the steps without saving anything.
+        preview = client.get(f"{root}/plan/preview").json()
+        titles = [step["title"] for step in preview]
+        assert "Create the online store" in titles
+        assert client.post(f"{root}/plan/propose").status_code == 409
+        result = client.post(f"{root}/approve", json={"revision": brief["revision"]})
+        assert result.status_code == 200, result.text
+        body = result.json()
+        assert body["brief"]["status"] == "APPROVED"
+        plan = body["plan"]
+        assert [m["title"] for m in plan["milestones"]] == titles
+        statuses = {e["approval_status"] for e in plan["milestones"] + plan["criteria"]}
+        assert statuses == {"approved"}
+        assert len(plan["approved_definition_of_done"]) == len(plan["criteria"])
+        # A stale revision is refused with a plain conflict.
+        again = client.post(f"{root}/approve", json={"revision": brief["revision"]})
+        assert again.status_code == 409

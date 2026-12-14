@@ -6,6 +6,7 @@ from app.schemas.clarification import (
     ClarificationResult,
     ClarificationState,
     DraftPreview,
+    PendingClientAnswer,
     QuestionEdit,
     QuestionResponse,
 )
@@ -25,6 +26,7 @@ from app.services.analysis import SUSPICIOUS
 from app.services.answers import Span, split_answer
 from app.services.export_text import inline_text
 from app.services.research import Researcher
+from app.services.sharing import pending_submissions
 from app.services.storage import NotFoundError, Storage
 from app.services.validation import Validator
 
@@ -110,18 +112,30 @@ class Clarifier:
             and q.id in latest
             and q.item_id not in unresolved
         ]
+        open_questions = sorted(
+            (
+                q
+                for q in questions
+                if q.status in ("open", "deferred") and q.item_id in unresolved
+            ),
+            key=lambda q: (q.status == "deferred", q.priority, q.created_at),
+        )
+        waiting = pending_submissions(self.storage, connection, session_id)
         return ClarificationState(
             items=items,
-            questions=sorted(
-                (
-                    q
-                    for q in questions
-                    if q.status in ("open", "deferred") and q.item_id in unresolved
-                ),
-                key=lambda q: (q.status == "deferred", q.priority, q.created_at),
-            ),
+            questions=open_questions,
             answered=answered,
+            submissions=[
+                PendingClientAnswer(**waiting[q.id])
+                for q in open_questions
+                if q.id in waiting
+            ],
         )
+
+    def state(self, session_id: str) -> ClarificationState:
+        with self.storage.transaction() as connection:
+            self.storage._get(connection, Session, session_id)
+            return self._state(connection, session_id)
 
     def generate(self, session_id: str) -> ClarificationState:
         with self.storage.transaction() as connection:
@@ -239,6 +253,7 @@ class Clarifier:
             questions=state.questions,
             items=state.items,
             answered=state.answered,
+            submissions=state.submissions,
             answer=answer,
             evidence=evidence,
             also_updated=also,

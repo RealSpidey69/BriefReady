@@ -138,6 +138,26 @@ Tests exercise the local model adapters with stubbed libraries and the LLM adapt
 
 The first schema-valid analysis is stored atomically as an immutable audit snapshot alongside its items. Repeating the endpoint returns that snapshot, including any unresolved items, without new provider calls or duplicate records. It is the initial analysis, not a view of later user edits. Failed schema/provider attempts are audited with no items and can be retried by calling the endpoint again. The clarification endpoints return current items, including updates made after the initial analysis.
 
+## The workspace: four screens
+
+Choose **Open the workspace** (or **Try the example**) on the landing page. The workspace opens on its own screen at `#app`, with one step at a time and one main button on each:
+
+1. **Describe**: paste the request and choose **Find what’s missing**. Dictation and an English translation for other languages are under the text box.
+2. **Clarify**: a summary of what is already clear, then the open questions one at a time. **Save and next** records the answer, **Skip for now** moves the question to the end, and **Not relevant** closes it. **See what we understood** lists every finding. Choose who answers (below).
+3. **Approve**: the agreed requirements (edit any wording inline), what is still open, and a preview of the plan. **Approve brief and plan** approves the brief and every plan step in one action (`POST /sessions/SESSION_ID/approve`; the preview is `GET /sessions/SESSION_ID/plan/preview`).
+4. **Use**: **Copy final prompt**, **Download PDF proposal**, and a before-and-after comparison. **Details for reviewers** holds the prompt as text, plan step editing and the decision history.
+
+The progress bar returns to earlier steps. **New request** starts again; a reload restores the current request. Evidence checks are unchanged: answers are still checked against the client’s words, and nothing is agreed until you approve. Research, when enabled, runs automatically after analysis and adds its questions to step 2.
+
+### Who is answering?
+
+The Clarify step asks who answers the questions:
+
+- **I’ll answer**: type the answers yourself, for example when refining your own idea. Accepted answers count straight away.
+- **Ask my client**: choose **Create client link** to get a private link, then **Copy link**, **Send on WhatsApp** or **Send by email**. The client opens a simple page that shows their request and the open questions, with nothing from your workspace. Their answers appear on the question as “Your client answered…” within about 20 seconds; choose **Use this answer** to apply it through the normal answer checks. You can still type an answer yourself. **Turn off link** stops it working, and creating a new link turns off the old one. Client answers do not count as evidence until you use them.
+
+The choice is remembered for the session in this browser tab. API: `GET/POST/DELETE /sessions/SESSION_ID/share`, `GET/POST /answer/TOKEN` for the client page, `GET /sessions/SESSION_ID/questions`, and `POST /sessions/SESSION_ID/questions/QUESTION_ID/submissions/SOURCE_ID/dismiss`.
+
 ## Clarify a request (Phase 4)
 
 Analysing a request opens a draft brief and generates questions under **Ask the client first**. Use **Edit question** to change its wording before sharing it. Questions about scope and timing appear first for the website example. Enter an answer in the client's own words, then choose **Accept answer** or **Save corrected answer**. **Reject** closes the question and leaves its item unresolved. **Defer** keeps the question available below open questions. Recognized vague answers leave the question open with a follow-up. **Preview draft** works with open or deferred questions and renders unresolved values as “To be confirmed.”
@@ -160,7 +180,11 @@ Concrete accepted and corrected answers update the linked item to Confirmed with
 
 The draft opens automatically after analysis. The editor starts with verbatim evidence for confirmed items. Open decisions and unchecked checklist entries say **To be confirmed**. Answer clarifying questions and choose **Refresh brief** to bring in their evidence. Refresh preserves saved edits whose evidence has stayed the same.
 
-Edit the wording of confirmed fields and choose **Save changes**. Use **Copy brief** or **Copy questions** for plain text. **Approve** reviews the saved version against the current client evidence and records a human decision. If validation flags unsupported wording, revise that field or clarify it with the client. Saving different wording after approval returns the brief to draft. Unresolved fields remain placeholders in both draft and approved exports. **Compare prompts** shows the original request next to a refined prompt built from the saved brief (confirmed requirements, open decisions and questions to ask) and can copy it; copying is off while there are unsaved edits.
+Edit the wording of confirmed fields and choose **Save changes**. Use **Copy brief** or **Copy questions** for plain text. **Approve** reviews the saved version against the current client evidence and records a human decision. If validation flags unsupported wording, revise that field or clarify it with the client. Saving different wording after approval returns the brief to draft. Unresolved fields remain placeholders in both draft and approved exports.
+
+### Initial prompt vs final prompt, and the PDF proposal
+
+Below the plan, **Initial prompt vs final prompt** shows the client's original request with its vague phrases highlighted (ticked once a client answer settles them) next to the final prompt: every agreed requirement, tagged by where it came from (the request or a client answer), plus the decisions still open. Counts at the top show words before and after, decisions confirmed, vague phrases settled, and what is still open. **Copy final prompt** copies a plain-text prompt built from a fixed template filled only with the brief's wording, its open questions and approved plan steps. **Preview proposal** shows the proposal page on screen. **Download PDF proposal** opens the browser's print window: choose **Save as PDF** as the destination (Chrome and Edge select it by default) and save. The proposal contains the title, date, approval status, the original request, what was agreed, approved plan steps by phase, the definition of done, and the questions still to confirm. Copying and downloading are off while the brief has unsaved edits or needs a refresh. The same data is available from `GET /sessions/SESSION_ID/proposal`.
 
 The Phase 5 endpoints are under `/sessions/SESSION_ID`:
 

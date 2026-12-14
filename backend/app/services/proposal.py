@@ -1,0 +1,222 @@
+"""The initial-versus-final prompt comparison and the printable proposal.
+
+Everything is assembled from stored records: the client's original request,
+the initial analysis snapshot, the brief, open questions and approved plan
+steps. The final prompt is a fixed template filled with those values, so it
+can only contain wording that already passed the workflow.
+"""
+
+from datetime import date
+
+from app.schemas.domain import (
+    ApprovalStatus,
+    Brief,
+    Classification,
+    Item,
+    Question,
+    SourceType,
+)
+from app.schemas.proposal import (
+    OpenDecision,
+    ProposalCounts,
+    ProposalPhase,
+    ProposalStep,
+    ProposalView,
+    Requirement,
+    VagueSpan,
+)
+from app.services.plan import DONE_LABELS, Planner, phrase
+from app.services.storage import NotFoundError, Storage
+
+DELIVERABLE_TYPES = {"deliverable", "scope"}
+
+
+class ProposalService:
+    def __init__(self, storage: Storage):
+        self.storage = storage
+
+    def build(self, session_id: str, *, today: date | None = None) -> ProposalView:
+        with self.storage.transaction() as connection:
+            detail = self.storage._session_detail(connection, session_id)
+            brief = next(
+                (
+                    b
+                    for b in self.storage._list(connection, Brief, session_id)
+                    if b.fields is not None
+                ),
+                None,
+            )
+            if brief is None:
+                raise NotFoundError("Build the brief first")
+            items = {
+                item.id: item
+                for item in self.storage._list(connection, Item, session_id)
+            }
+            analysis = self.storage._analysis(connection, session_id)
+            questions = sorted(
+                (
+                    q
+                    for q in self.storage._list(connection, Question, session_id)
+                    if q.status in ("open", "deferred")
+                ),
+                key=lambda q: (q.status == "deferred", q.priority, q.created_at),
+            )
+            approved = brief.approval_status == ApprovalStatus.APPROVED
+            plan = Planner(self.storage).view(connection, brief) if approved else None
+
+        request = detail.original_request.text
+        spans = _vague_spans(request, analysis.items if analysis else [], items)
+
+        requirements = []
+        open_decisions = []
+        done_when = []
+        for field in brief.fields or []:
+            item = items.get(field.item_id)
+            if field.quotation and field.value:
+                source = (
+                    "answer"
+                    if item and item.source_type == SourceType.CLIENT_RESPONSE
+                    else "request"
+                )
+                requirements.append(
+                    Requirement(
+                        label=field.label,
+                        value=field.value,
+                        source=source,
+                        client_quote=field.quotation,
+                    )
+                )
+                if field.label.strip().casefold() in DONE_LABELS:
+                    done_when.append(field.value)
+            else:
+                question = next(
+                    (q.text for q in questions if q.item_id == field.item_id), None
+                )
+                open_decisions.append(
+                    OpenDecision(label=field.label, question=question)
+                )
+
+        phases: list[ProposalPhase] = []
+        if plan is not None:
+            number = 0
+            for milestone in plan.milestones:
+                if milestone.approval_status != ApprovalStatus.APPROVED:
+                    continue
+                number += 1
+                if not phases or phases[-1].name != milestone.phase:
+                    phases.append(ProposalPhase(name=milestone.phase, steps=[]))
+                phases[-1].steps.append(
+                    ProposalStep(
+                        number=number,
+                        title=milestone.title,
+                        owner="client" if milestone.owner == "client" else "team",
+                        agreed=milestone.expected_output,
+                        client_quote=milestone.client_quote
+                        or milestone.expected_output,
+                    )
+                )
+
+        title = _title(brief.fields or [], items)
+        status = "APPROVED" if approved else "DRAFT - not approved"
+        prompt = _final_prompt(
+            title, approved, requirements, open_decisions, done_when, phases
+        )
+        return ProposalView(
+            generated_on=today or date.today(),
+            status=status,
+            title=title,
+            original_request=request,
+            vague_spans=spans,
+            requirements=requirements,
+            open_decisions=open_decisions,
+            plan=phases,
+            done_when=done_when,
+            counts=ProposalCounts(
+                words_before=len(request.split()),
+                words_after=len(prompt.split()),
+                confirmed=len(requirements),
+                decisions=len(brief.fields or []),
+                vague_found=len(spans),
+                vague_resolved=sum(span.resolved for span in spans),
+            ),
+            final_prompt=prompt,
+        )
+
+
+def _vague_spans(
+    request: str, initial: list[Item], current: dict[str, Item]
+) -> list[VagueSpan]:
+    """Vague request phrases from the initial analysis, marked when settled."""
+    spans: list[VagueSpan] = []
+    for item in initial:
+        if (
+            item.classification != Classification.UNCLEAR
+            or item.source_type != SourceType.CLIENT_REQUEST
+            or item.start is None
+            or item.end is None
+            or request[item.start : item.end] != item.quotation
+        ):
+            continue
+        if any(item.start < s.end and s.start < item.end for s in spans):
+            continue
+        now = current.get(item.id)
+        spans.append(
+            VagueSpan(
+                start=item.start,
+                end=item.end,
+                text=item.quotation,
+                label=item.label,
+                resolved=bool(now and now.classification == Classification.CONFIRMED),
+            )
+        )
+    return sorted(spans, key=lambda span: span.start)
+
+
+def _title(fields, items: dict[str, Item]) -> str:
+    for field in fields:
+        item = items.get(field.item_id)
+        if (
+            field.quotation
+            and item
+            and (item.type in DELIVERABLE_TYPES or item.label.casefold() == "website")
+        ):
+            label = field.label.strip()
+            return f"Project proposal: {phrase(label)}"
+    return "Project proposal"
+
+
+def _final_prompt(
+    title: str,
+    approved: bool,
+    requirements: list[Requirement],
+    open_decisions: list[OpenDecision],
+    done_when: list[str],
+    phases: list[ProposalPhase],
+) -> str:
+    """Fill the fixed prompt template with verified values only."""
+    subject = title.removeprefix("Project proposal: ").removeprefix("Project proposal")
+    lines = [
+        f"Plan and deliver {'the ' + subject if subject else 'this project'} "
+        "for a client.",
+        "Use only the agreed requirements below. Ask about anything under "
+        "“Still to confirm” before committing to scope, cost or timing.",
+    ]
+    if not approved:
+        lines.append("Draft: the client has not approved this brief yet.")
+    lines += ["", "Agreed requirements:"]
+    lines += [f"- {r.label}: {r.value}" for r in requirements] or ["- None yet."]
+    if open_decisions:
+        lines += ["", "Still to confirm:"]
+        lines += [
+            f"- {d.label}" + (f" — ask: {d.question}" if d.question else "")
+            for d in open_decisions
+        ]
+    if done_when:
+        lines += ["", "Done when:"] + [f"- {value}" for value in done_when]
+    if phases:
+        lines += ["", "Plan:"]
+        for phase in phases:
+            for step in phase.steps:
+                owner = " (client)" if step.owner == "client" else ""
+                lines.append(f"{step.number}. {step.title}{owner}")
+    return "\n".join(lines)

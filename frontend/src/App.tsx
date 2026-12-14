@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import HealthStatus from './components/HealthStatus';
-import Workspace from './components/Workspace';
 import Arrow from './components/Arrow';
 
 const faqs = [
@@ -23,17 +22,11 @@ const faqs = [
 ];
 
 export default function App() {
-  const [processing, setProcessing] = useState<{
-    provider: string;
-    evidenceFallback: boolean;
-  } | null>(null);
-  const [voiceEnabled, setVoiceEnabled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [exampleVersion, setExampleVersion] = useState(0);
   return (
     <>
-      <a className="skip-link" href="#workspace">
-        Skip to workspace
+      <a className="skip-link" href="#app">
+        Open the workspace
       </a>
       <header className="nav">
         <div className="wrap nav-inner">
@@ -45,10 +38,10 @@ export default function App() {
           </a>
           <nav aria-label="Primary" className="desktop-nav">
             <a href="#method">The approach</a>
-            <a href="#workspace">Workspace</a>
+            <a href="#app">Workspace</a>
             <a href="#faq">Questions</a>
           </nav>
-          <a className="button small" href="#workspace">
+          <a className="button small" href="#app">
             Start with a request <Arrow />
           </a>
           <button
@@ -65,7 +58,7 @@ export default function App() {
           <nav id="mobile-menu" aria-label="Mobile" className="mobile-nav">
             {[
               ['#method', 'The approach'],
-              ['#workspace', 'Workspace'],
+              ['#app', 'Workspace'],
               ['#faq', 'Questions'],
             ].map(([href, text]) => (
               <a href={href} key={href} onClick={() => setMenuOpen(false)}>
@@ -98,14 +91,10 @@ export default function App() {
                 decisions you still need to make.
               </p>
               <div className="actions">
-                <a className="button" href="#workspace">
+                <a className="button" href="#app">
                   Analyse your request <Arrow />
                 </a>
-                <a
-                  className="button ghost"
-                  href="#workspace"
-                  onClick={() => setExampleVersion((value) => value + 1)}
-                >
+                <a className="button ghost" href="#app/example">
                   Try the example <Arrow />
                 </a>
               </div>
@@ -220,19 +209,18 @@ export default function App() {
           </div>
         </section>
         <section className="workspace-section" id="workspace">
-          <div className="wrap">
-            <div className="workspace-heading">
-              <div>
-                <p className="mono">THE WORKSPACE / CAPTURE & ANALYSE</p>
-                <h2>Bring the messy first draft.</h2>
-              </div>
-              <span className="tag">HUMAN REVIEW REQUIRED</span>
+          <div className="wrap workspace-cta">
+            <div>
+              <p className="mono">THE WORKSPACE</p>
+              <h2>Bring the messy first draft.</h2>
+              <p>
+                Four short steps: describe it, settle what’s unclear, approve,
+                then copy the final prompt or download a proposal.
+              </p>
             </div>
-            <Workspace
-              exampleVersion={exampleVersion}
-              voiceEnabled={voiceEnabled}
-              processing={processing}
-            />
+            <a className="button" href="#app">
+              Open the workspace <Arrow />
+            </a>
           </div>
         </section>
         <section className="faq wrap" id="faq">
@@ -267,12 +255,9 @@ export default function App() {
               BriefReady
             </a>
             <p>The AI proposes. People decide.</p>
-            <a href="#workspace">Back to workspace ↑</a>
+            <a href="#app">Open the workspace →</a>
           </div>
-          <HealthStatus
-            onVoiceEnabled={setVoiceEnabled}
-            onProcessing={setProcessing}
-          />
+          <HealthStatus onVoiceEnabled={() => {}} onProcessing={() => {}} />
           <div className="footer-bottom mono">
             <span>BUILT FOR THE CONVERSATION BEFORE THE PROJECT.</span>
             <span>CAPTURE / ANALYSE / REVIEW</span>
