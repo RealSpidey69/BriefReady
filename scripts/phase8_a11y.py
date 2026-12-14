@@ -1,6 +1,7 @@
-"""Run axe in Chromium against BriefReady's main screens."""
+"""Run axe in Chromium against BriefReady's landing page and four screens."""
 
 import os
+import re
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -40,7 +41,7 @@ def run_voice(page):
     audit(page, "transcript review")
     page.get_by_role("checkbox", name="I reviewed the transcript", exact=False).check()
     use.click()
-    expect(page.get_by_label("What’s your request?")).to_have_value(
+    expect(page.get_by_label("Your request")).to_have_value(
         "Build a modern website quickly."
     )
 
@@ -55,52 +56,61 @@ def main():
             ],
         )
         page = browser.new_page(viewport={"width": 390, "height": 844})
-        page.goto(URL)
         try:
+            page.goto(URL)
             expect(page.get_by_text("Backend and database are healthy")).to_be_visible()
-            audit(page, "mobile landing and capture")
+            audit(page, "mobile landing")
             page.set_viewport_size({"width": 1280, "height": 900})
-            audit(page, "desktop landing and capture")
+            audit(page, "desktop landing")
             page.set_viewport_size({"width": 390, "height": 844})
-            voice = page.get_by_text("Dictate a request", exact=True)
+
+            # 1 Describe, with dictation (when enabled) and a translation.
+            page.goto(f"{URL}/#app")
             if (
-                voice.count()
-                and page.request.get(f"{URL}/health").headers.get("x-briefready-voice")
+                page.request.get(f"{URL}/health").headers.get("x-briefready-voice")
                 == "enabled"
             ):
                 run_voice(page)
             else:
-                page.get_by_role("button", name="Use the example").click()
-            page.get_by_text("Multilingual input").click()
-            page.get_by_label("Translation for analysis").fill(
+                page.get_by_role("button", name="Try an example").click()
+            page.get_by_text("It’s in another language").click()
+            page.get_by_label("English translation").fill(
                 "Build a modern website quickly."
             )
-            expect(page.get_by_role("button", name="Analyse request")).to_be_disabled()
-            page.get_by_role(
-                "checkbox", name="I verified that the translation", exact=False
-            ).check()
-            page.get_by_role("button", name="Analyse request").focus()
+            page.get_by_role("checkbox", name="I checked this translation").check()
+            audit(page, "describe")
+            # The translation only needed checking for accessibility; analyse the
+            # request as written so its own words can be agreed.
+            page.get_by_label("English translation").fill("")
+            page.get_by_role("button", name="Find what’s missing →").focus()
             page.keyboard.press("Enter")
+
+            # 2 Clarify, including the help shown for a vague answer.
             expect(
-                page.get_by_role("heading", name="Ask the client first")
+                page.get_by_role("heading", name=re.compile("need an answer"))
             ).to_be_visible()
-            audit(page, "analysis and clarification")
-            expect(page.get_by_text("DRAFT - not approved", exact=True)).to_be_visible()
-            audit(page, "editable brief")
-            page.get_by_role("button", name="Approve", exact=True).click()
-            page.get_by_role("button", name="Propose plan").click()
+            audit(page, "clarify")
+            page.get_by_label("Answer", exact=True).fill("soon")
+            page.get_by_role("button", name="Save and next →").click()
+            expect(page.get_by_text("This is vague", exact=False)).to_be_visible()
+            audit(page, "vague-answer help")
+            while page.get_by_role("button", name="Not relevant").count():
+                page.get_by_role("button", name="Not relevant").click()
+                expect(page.locator(".studio-busy")).to_have_count(0)
+            page.get_by_role("button", name="Continue to approve →").click()
+
+            # 3 Approve and 4 Use, with the optional price section open.
             expect(
-                page.get_by_role("region", name="Execution plan").get_by_role(
-                    "heading", name="Definition of done", exact=True
-                )
+                page.get_by_role("heading", name="Check and approve")
             ).to_be_visible()
-            audit(page, "execution plan")
+            audit(page, "approve")
+            page.get_by_role("button", name="Approve brief and plan ✓").click()
+            expect(page.get_by_role("heading", name="Ready to use")).to_be_visible()
+            page.get_by_text("Add a price and timeline").click()
+            page.get_by_text("Details for reviewers").click()
+            audit(page, "use")
             assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
         finally:
-            delete = page.get_by_role("button", name="Delete session")
-            if delete.is_visible() and delete.is_enabled():
-                delete.click()
-                expect(delete).to_have_count(0)
             browser.close()
 
 

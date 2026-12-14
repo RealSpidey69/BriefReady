@@ -1,8 +1,35 @@
-"""Exercise the showcase workflow against a running local BriefReady server."""
+"""Walk the four-screen workspace end to end against a local BriefReady.
+
+Start the app with the built-in rules first (LLM_PROVIDER=mock), then run this
+from the repository root. Set BRIEFREADY_CHROMIUM to use an existing Chrome.
+"""
 
 import os
+import re
 
 from playwright.sync_api import expect, sync_playwright
+
+URL = "http://localhost:3000"
+
+
+def settle_questions(page):
+    """Answer the page list and deadline; mark anything else not relevant."""
+    while True:
+        save = page.get_by_role("button", name="Save and next →")
+        if not save.count():
+            return
+        question = page.locator("#question-text").inner_text().casefold()
+        if "page" in question:
+            page.get_by_label("Answer", exact=True).fill(
+                "Home, Menu and Contact pages."
+            )
+            save.click()
+        elif "date" in question or "live" in question:
+            page.get_by_label("Answer", exact=True).fill("Live by 20 October 2099.")
+            save.click()
+        else:
+            page.get_by_role("button", name="Not relevant").click()
+        expect(page.locator(".studio-busy")).to_have_count(0)
 
 
 def main():
@@ -10,69 +37,60 @@ def main():
         browser = playwright.chromium.launch(
             executable_path=os.environ.get("BRIEFREADY_CHROMIUM")
         )
-        page = browser.new_page(viewport={"width": 390, "height": 844})
-        page.goto("http://localhost:3000/#workspace")
-        page.get_by_role("button", name="Use the example").click()
-        expect(page.get_by_text("Demo walkthrough", exact=True)).to_be_visible()
-        page.get_by_role("button", name="Analyse request").click()
+        context = browser.new_context(viewport={"width": 390, "height": 844})
+        context.grant_permissions(["clipboard-read", "clipboard-write"], origin=URL)
+        page = context.new_page()
         try:
-            readiness = page.get_by_role("region", name="Brief readiness")
-            expect(readiness.get_by_text("Open decisions")).to_be_visible()
-            clarification = page.get_by_role("region", name="Ask the client first")
-            question = clarification.get_by_role("listitem").filter(
-                has_text="Which pages do you need",
-                has=page.get_by_role("textbox", name="Client’s answer"),
-            )
-            question.get_by_label("Client’s answer").fill("🌍 Home, About and Contact.")
-            question.get_by_role("button", name="Accept answer").click()
-            expect(question).to_have_count(0)
-            pages = page.locator(".result-item").filter(
-                has=page.get_by_role("heading", name="Pages", exact=True)
-            )
-            pages.get_by_role("button", name="View source context").click()
-            expect(pages.locator("mark")).to_have_text("🌍 Home, About and Contact.")
-            expect(pages.get_by_text("Verified client answer")).to_be_visible()
+            # 1 Describe: the example opens on its own screen.
+            page.goto(f"{URL}/#app/example")
+            request = page.get_by_label("Your request")
+            expect(request).to_have_value(re.compile("bakery in Pune"))
+            page.get_by_role("button", name="Find what’s missing →").click()
 
-            page.get_by_role("button", name="Refresh brief").click()
-            page.get_by_role("button", name="Approve", exact=True).click()
-            page.get_by_role("button", name="Propose plan").click()
-            plan = page.get_by_role("region", name="Execution plan")
-            group = plan.locator(".plan-milestone").filter(has_text="🌍 Home")
-            group.get_by_role("button", name="Approve", exact=True).first.click()
-            group.get_by_role("button", name="Approve", exact=True).last.click()
-            done = plan.get_by_role("region", name="Definition of done")
-            expect(done.locator("li")).to_contain_text("🌍 Home, About and Contact.")
+            # 2 Clarify: one question at a time.
+            expect(
+                page.get_by_role("heading", name=re.compile("need an answer"))
+            ).to_be_visible()
+            expect(
+                page.get_by_role("radio", name=re.compile("I’ll answer"))
+            ).to_be_checked()
+            settle_questions(page)
+            page.get_by_role("button", name="Continue to approve →").click()
 
+            # 3 Approve: one button approves brief and plan.
+            expect(
+                page.get_by_role("heading", name="Check and approve")
+            ).to_be_visible()
+            page.get_by_role("button", name="Approve brief and plan ✓").click()
+
+            # 4 Use: copy the AI-ready prompt.
+            expect(page.get_by_role("heading", name="Ready to use")).to_be_visible()
+            page.get_by_role("button", name="Copy AI-ready prompt").click()
+            expect(page.get_by_text("AI-ready prompt copied.")).to_be_visible()
+            prompt = page.evaluate("navigator.clipboard.readText()")
+            assert prompt.startswith("Build "), prompt[:80]
+            assert "Agreed requirements:" in prompt
+
+            # Optional price and timeline, totalled from the freelancer's numbers.
+            page.get_by_text("Add a price and timeline").click()
+            page.get_by_label("Day rate").fill("4000")
+            page.get_by_label(re.compile("^Days for ")).first.fill("2")
+            expect(page.locator(".price-total")).to_contain_text("₹8,000")
+
+            # A reload keeps the request and returns to the Use screen.
             page.reload()
-            expect(page.get_by_label("What’s your request?")).to_have_value(
-                "Build a modern website quickly."
-            )
-            expect(readiness.get_by_text("Approved", exact=True)).to_be_visible()
-            expect(done.locator("li")).to_contain_text("🌍 Home, About and Contact.")
-            expect(question).to_have_count(0)
+            expect(page.get_by_role("heading", name="Ready to use")).to_be_visible()
+            page.get_by_text("Details for reviewers").click()
             page.get_by_role("button", name="Show history").click()
-            expect(page.get_by_text("Acceptance check approved")).to_be_visible()
-            with page.expect_download() as pending:
-                page.get_by_role("button", name="Download brief").click()
-            download = pending.value
-            assert download.suggested_filename == "briefready-handoff.md"
-            content = download.path().read_text(encoding="utf-8")
-            assert "\nAPPROVED\n" in content
-            assert "## Definition of done" in content
-            assert "🌍 Home, About and Contact." in content
-            assert "To be confirmed" in content
+            expect(page.get_by_text("Brief approved").first).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
 
-            page.get_by_role("button", name="Delete session").click()
-            expect(readiness).to_have_count(0)
-            page.reload()
-            expect(page.get_by_label("What’s your request?")).to_have_value("")
+            # New request starts again with an empty box.
+            page.get_by_role("button", name="New request", exact=True).click()
+            expect(page.get_by_label("Your request")).to_have_value("")
         finally:
-            delete = page.get_by_role("button", name="Delete session")
-            if delete.is_visible() and delete.is_enabled():
-                delete.click()
             browser.close()
-    print("Showcase: source, approval, reload, history, and download passed")
+    print("Showcase: describe, clarify, approve, prompt, price, reload passed")
 
 
 if __name__ == "__main__":

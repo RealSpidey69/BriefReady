@@ -222,12 +222,13 @@ The Phase 5 endpoints are under `/sessions/SESSION_ID`:
 
 Both exports accept `?format=text` (default) or `?format=markdown`. Use the revision returned by refine or save. A stale revision or blocked approval returns 409.
 
-To run the Chromium end-to-end test, start `LLM_PROVIDER=mock EVIDENCE_BACKEND=mock make dev` in one terminal. From the repository root in another terminal:
+To run the Chromium end-to-end tests, start `LLM_PROVIDER=mock EVIDENCE_BACKEND=mock make dev` in one terminal (on Windows: set `$env:LLM_PROVIDER="mock"`, then `scripts\dev.ps1`). From the repository root in another terminal:
 
 ```sh
 .venv/bin/python -m pip install playwright
 .venv/bin/python -m playwright install chromium
-.venv/bin/python scripts/phase5_e2e.py
+.venv/bin/python scripts/showcase_e2e.py   # the four screens end to end
+.venv/bin/python scripts/phase5_e2e.py     # vague-answer help and Change answer
 ```
 
 Set `BRIEFREADY_CHROMIUM` to a local Chromium executable to use it instead of downloading Playwright's browser.
@@ -284,7 +285,7 @@ To run the Chromium accessibility check, install Playwright and start the app in
 .venv/bin/python scripts/phase8_a11y.py
 ```
 
-The check uses axe across capture, clarification, brief editing, and planning. With voice enabled it also exercises consent and transcript review using a browser fake microphone and a mocked transcript. Set `BRIEFREADY_CHROMIUM` to use an existing Chromium executable.
+The check uses axe on the landing page and all four screens (Describe, Clarify with the vague-answer help, Approve, and Use with the price section open). With voice enabled it also exercises consent and transcript review using a browser fake microphone and a mocked transcript. Set `BRIEFREADY_CHROMIUM` to use an existing Chromium executable.
 
 ## AI configuration
 
