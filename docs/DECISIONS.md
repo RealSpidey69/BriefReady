@@ -194,3 +194,5 @@
 - An optional backup provider (`LLM_FALLBACK_PROVIDER`, for example Gemini behind Groq) answers when the main one refuses. A rate-limited provider rests for its wait so later requests go straight to the backup. The analysis records the provider that actually answered.
 - If every provider refuses, nothing is saved and the person chooses: **Try again**, or **Continue with quick check** (the built-in checks). The quick check is never applied silently and is labelled on the next screen, because a weaker analysis presented as AI would mislead.
 - “Re-run with AI” analyses the same words as a new request instead of replacing a saved analysis, which keeps the stored snapshot append-only.
+- Busy replies (HTTP 500/502/503/504) are retried twice, after 1 and 2 seconds. In testing, Gemini’s free tier answered “high demand” (503) to about half of requests at busy times; with the retries every test analysis succeeded. Usage limits (429) and refused keys are not retried.
+- The default Gemini model is `gemini-3.5-flash-lite`, because `gemini-2.5-flash` no longer accepts new API keys.

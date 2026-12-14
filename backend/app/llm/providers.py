@@ -9,6 +9,8 @@ from app.schemas.analysis import AnalysisProposal
 
 ErrorKind = Literal["rate_limited", "unavailable", "invalid"]
 MAX_RETRY_AFTER = 300
+# Provider overload or a passing server fault ("high demand"): worth a quick retry.
+BUSY_STATUSES = frozenset({500, 502, 503, 504})
 
 
 class ProviderError(RuntimeError):
@@ -47,6 +49,10 @@ class Provider(Protocol):
 
 
 class HTTPProvider:
+    # Waits (seconds) before retrying a busy reply; then the error is reported.
+    retry_delays: tuple[float, ...] = (1.0, 2.0)
+    sleep = staticmethod(time.sleep)
+
     def __init__(
         self,
         key: str,
@@ -62,6 +68,17 @@ class HTTPProvider:
         self.output_schema = output_schema or AnalysisProposal.model_json_schema()
 
     def post(self, url: str, headers: dict, body: dict) -> dict:
+        """Send one request, retrying briefly while the provider is overloaded."""
+        for delay in (*self.retry_delays, None):
+            try:
+                return self._post_once(url, headers, body)
+            except ProviderError as error:
+                if delay is None or not getattr(error, "busy", False):
+                    raise
+                self.sleep(delay)
+        raise AssertionError("unreachable")
+
+    def _post_once(self, url: str, headers: dict, body: dict) -> dict:
         try:
             with httpx.Client(timeout=self.timeout, transport=self.transport) as client:
                 with client.stream("POST", url, headers=headers, json=body) as response:
@@ -72,9 +89,11 @@ class HTTPProvider:
                             retry_after=_retry_after(response),
                         )
                     if response.status_code >= 400:
-                        raise ProviderError(
+                        error = ProviderError(
                             "Provider request failed", kind="unavailable"
                         )
+                        error.busy = response.status_code in BUSY_STATUSES
+                        raise error
                     content = bytearray()
                     for chunk in response.iter_bytes(chunk_size=8192):
                         if len(content) + len(chunk) > 1_000_000:
@@ -147,7 +166,8 @@ class GroqProvider(OpenAIProvider):
 DEFAULT_MODELS = {
     "openai": "gpt-4o-mini",
     "claude": "claude-sonnet-4-20250514",
-    "gemini": "gemini-2.5-flash",
+    # gemini-2.5-flash no longer accepts new API keys.
+    "gemini": "gemini-3.5-flash-lite",
     "groq": "openai/gpt-oss-120b",
 }
 

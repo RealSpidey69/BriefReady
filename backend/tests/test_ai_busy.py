@@ -66,6 +66,42 @@ def test_refusals_say_why_and_how_long_to_wait(response, kind, wait):
     assert "private" not in str(error.value)
 
 
+def test_busy_replies_are_retried_briefly_then_reported():
+    replies = [httpx.Response(503), httpx.Response(502), openai_reply(ANSWER)]
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        return replies.pop(0)
+
+    provider = GeminiProvider("k", "m", transport=httpx.MockTransport(handler))
+    waits = []
+    provider.sleep = waits.append
+    assert provider.complete(*prompts(REQUEST)) == ANSWER
+    assert len(seen) == 3 and waits == [1.0, 2.0]
+
+    # Still busy after the retries: reported as unavailable.
+    always = GeminiProvider(
+        "k", "m", transport=httpx.MockTransport(lambda r: httpx.Response(503))
+    )
+    with pytest.raises(ProviderError) as error:
+        always.complete(*prompts(REQUEST))
+    assert error.value.kind == "unavailable"
+
+    # A refused key or a usage limit is not retried.
+    calls = []
+
+    def refused(request):
+        calls.append(request)
+        return httpx.Response(401)
+
+    with pytest.raises(ProviderError):
+        GroqProvider("k", "m", transport=httpx.MockTransport(refused)).complete(
+            *prompts(REQUEST)
+        )
+    assert len(calls) == 1
+
+
 def test_timeouts_are_unavailable():
     def timeout(request):
         raise httpx.ReadTimeout("slow", request=request)
@@ -145,7 +181,7 @@ def test_backup_is_built_only_with_its_key():
     assert isinstance(chain, FallbackProvider) and chain.name == "groq+gemini"
     groq, gemini = chain.providers
     assert groq.model == "custom-groq" and isinstance(gemini, GeminiProvider)
-    assert gemini.model == "gemini-2.5-flash"
+    assert gemini.model == "gemini-3.5-flash-lite"
 
 
 def test_backup_answers_through_http():
