@@ -1,5 +1,5 @@
 import { apiFetch } from '../api';
-import { useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { savedSession, saveSession } from '../session';
 import ActivityTimeline from './ActivityTimeline';
@@ -362,6 +362,18 @@ export default function Studio({
               onAnalyse={() => void analyse('ai', pendingId ?? undefined)}
               onContinue={() => setScreen(suggestedScreen(snapshot))}
               onStartOver={startOver}
+              notice={
+                aiBusy && !busy ? (
+                  <AiBusy
+                    until={aiBusy.until}
+                    limited={aiBusy.limited}
+                    onRetry={() => void analyse('ai', pendingId ?? undefined)}
+                    onQuick={() =>
+                      void analyse('quick', pendingId ?? undefined)
+                    }
+                  />
+                ) : null
+              }
             />
           ) : screen === 2 && snapshot && sessionId ? (
             <Clarify
@@ -396,14 +408,6 @@ export default function Studio({
               refresh={() => refresh(sessionId)}
             />
           ) : null}
-          {screen === 1 && aiBusy && !busy && (
-            <AiBusy
-              until={aiBusy.until}
-              limited={aiBusy.limited}
-              onRetry={() => void analyse('ai', pendingId ?? undefined)}
-              onQuick={() => void analyse('quick', pendingId ?? undefined)}
-            />
-          )}
           {busy && (
             <p role="status" className="studio-busy">
               {busy}
@@ -529,6 +533,7 @@ function Describe({
   onAnalyse,
   onContinue,
   onStartOver,
+  notice,
 }: {
   text: string;
   setText: (value: string) => void;
@@ -542,6 +547,8 @@ function Describe({
   onAnalyse: () => void;
   onContinue: () => void;
   onStartOver: () => void;
+  // Shown right under the main button, for example when the AI is busy.
+  notice?: ReactNode;
 }) {
   const Dictation = voiceEnabled ? VoiceCapture : BrowserVoiceCapture;
   if (locked)
@@ -604,6 +611,7 @@ function Describe({
           Find what’s missing →
         </button>
       </div>
+      {notice}
       <div className="studio-extras">
         <Dictation disabled={!!busy} onUse={(original) => setText(original)} />
         <details className="capture-option">
