@@ -1,5 +1,6 @@
 import { apiFetch } from '../api';
 import { useEffect, useState } from 'react';
+import AnswerHelp, { type AnswerCheck } from './AnswerHelp';
 
 type ClientView = {
   request: string;
@@ -15,6 +16,10 @@ export default function ClientAnswerPage({ token }: { token: string }) {
     'loading' | 'ready' | 'invalid' | 'sending' | 'sent'
   >('loading');
   const [error, setError] = useState('');
+  // Help for vague answers, answers kept as they are, and picked suggestions.
+  const [help, setHelp] = useState<Record<string, AnswerCheck>>({});
+  const [kept, setKept] = useState<Set<string>>(new Set());
+  const [suggested, setSuggested] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     let active = true;
@@ -35,6 +40,17 @@ export default function ClientAnswerPage({ token }: { token: string }) {
     };
   }, [token]);
 
+  function clearHelp(questionId: string) {
+    const { [questionId]: _removed, ...rest } = help;
+    void _removed;
+    setHelp(rest);
+    if (kept.has(questionId)) {
+      const next = new Set(kept);
+      next.delete(questionId);
+      setKept(next);
+    }
+  }
+
   async function send() {
     if (!view) return;
     const filled = view.questions
@@ -50,10 +66,47 @@ export default function ClientAnswerPage({ token }: { token: string }) {
     setError('');
     setState('sending');
     try {
+      // Check each answer first; vague ones get help instead of being sent.
+      const checks = await Promise.all(
+        filled
+          .filter((answer) => !kept.has(answer.question_id))
+          .map(async (answer) => {
+            const response = await apiFetch(
+              `/answer/${encodeURIComponent(token)}/check`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(answer),
+                signal: AbortSignal.timeout(30000),
+              },
+            );
+            // A failed check never blocks sending.
+            const check: AnswerCheck | null = response.ok
+              ? await response.json()
+              : null;
+            return [answer.question_id, check] as const;
+          }),
+      );
+      const vague = Object.fromEntries(
+        checks.filter(([, check]) => check && !check.specific),
+      ) as Record<string, AnswerCheck>;
+      if (Object.keys(vague).length) {
+        setHelp(vague);
+        setError(
+          'Some answers are vague. Pick a suggestion, add detail, or keep your answer.',
+        );
+        setState('ready');
+        return;
+      }
       const response = await apiFetch(`/answer/${encodeURIComponent(token)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ answers: filled }),
+        body: JSON.stringify({
+          answers: filled.map((answer) => ({
+            ...answer,
+            ...(suggested.has(answer.question_id) ? { suggested: true } : {}),
+          })),
+        }),
         signal: AbortSignal.timeout(30000),
       });
       if (!response.ok) {
@@ -117,13 +170,31 @@ export default function ClientAnswerPage({ token }: { token: string }) {
                       maxLength={2000}
                       value={answers[question.id] ?? ''}
                       disabled={state === 'sending'}
-                      onChange={(event) =>
+                      onChange={(event) => {
                         setAnswers({
                           ...answers,
                           [question.id]: event.target.value,
-                        })
-                      }
+                        });
+                        clearHelp(question.id);
+                      }}
                     />
+                    {help[question.id] && (
+                      <AnswerHelp
+                        check={help[question.id]}
+                        disabled={state === 'sending'}
+                        keepLabel="Keep my answer"
+                        note="It will still be sent. We may ask a follow-up question."
+                        onPick={(text) => {
+                          setAnswers({ ...answers, [question.id]: text });
+                          clearHelp(question.id);
+                          setSuggested(new Set(suggested).add(question.id));
+                        }}
+                        onKeep={() => {
+                          clearHelp(question.id);
+                          setKept(new Set(kept).add(question.id));
+                        }}
+                      />
+                    )}
                   </li>
                 ))}
               </ol>

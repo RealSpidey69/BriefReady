@@ -11,6 +11,8 @@ class QuestionResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
     action: Literal["accept", "edit", "reject", "defer"]
     text: str = Field(default="", max_length=2000)
+    # The wording came from a suggestion the person chose (and may have edited).
+    suggested: bool = False
 
     @model_validator(mode="after")
     def require_answer(self) -> Self:
@@ -37,6 +39,7 @@ class PendingClientAnswer(BaseModel):
     source_id: str
     text: str
     submitted_at: datetime
+    suggested: bool = False
 
 
 class ClarificationState(BaseModel):

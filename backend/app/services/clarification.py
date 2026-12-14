@@ -1,4 +1,5 @@
 import re
+from dataclasses import dataclass, field
 from sqlite3 import Connection
 
 from app.schemas.clarification import (
@@ -23,7 +24,8 @@ from app.schemas.domain import (
     now,
 )
 from app.services.analysis import SUSPICIOUS
-from app.services.answers import Span, split_answer
+from app.services.analysis import VAGUE as QUALITY_WORDS
+from app.services.answers import PATTERNS, VAGUE, Span, decision_kind, split_answer
 from app.services.export_text import inline_text
 from app.services.research import Researcher
 from app.services.sharing import pending_submissions
@@ -69,6 +71,62 @@ UNDECIDED = re.compile(
 )
 HEDGED = re.compile(r"^(?:maybe\b|probably\b|not sure\b|i think\b)", re.I)
 FOLLOW_UP = "Could you give a specific answer, or defer this until you know? "
+
+
+@dataclass(frozen=True)
+class Assessment:
+    """Whether an answer settles its decision, and why not when it does not."""
+
+    specific: bool
+    reason: str | None = None
+    # The answer is usable at all (not undecided, a question or unsafe), so
+    # parts of it may still settle other open decisions.
+    usable: bool = False
+    own_span: Span | None = None
+    other_spans: dict[str, Span] = field(default_factory=dict)
+
+
+def assess(text: str, label: str, other_labels: dict[str, str]) -> Assessment:
+    """Decide whether an answer is specific enough to settle its decision.
+
+    Used both to save an answer and to coach someone before they save, so the
+    advice and the result always agree. Reasons: undecided, unsure, question,
+    unsafe, vague_words, unrelated, missing:<kind>.
+    """
+    # Offsets refer to the text exactly as saved, so only the checks strip it.
+    stripped = text.strip()
+    if not stripped or UNDECIDED.fullmatch(stripped):
+        return Assessment(False, "undecided")
+    if SUSPICIOUS.search(stripped):
+        return Assessment(False, "unsafe")
+    if HEDGED.search(stripped):
+        return Assessment(False, "unsure")
+    if stripped.endswith("?"):
+        return Assessment(False, "question")
+    own_span, other_spans = split_answer(text, label, other_labels)
+    if own_span is None:
+        return Assessment(False, "unrelated", True, None, other_spans)
+    own = text[own_span.start : own_span.end]
+    kind = decision_kind(label)
+    reason = None
+    if VAGUE.search(own):
+        reason = "unsure"
+    elif kind in (None, "design") and QUALITY_WORDS.search(own):
+        reason = "vague_words"
+    elif kind is not None and not PATTERNS[kind].search(own):
+        reason = f"missing:{kind}"
+    return Assessment(reason is None, reason, True, own_span, other_spans)
+
+
+def open_others(
+    storage: Storage, connection: Connection, item: Item
+) -> dict[str, Item]:
+    """Other undecided items in the session, by ID."""
+    return {
+        other.id: other
+        for other in storage._list(connection, Item, item.session_id)
+        if other.id != item.id and other.classification != Classification.CONFIRMED
+    }
 
 
 class ClarificationConflict(ValueError):
@@ -299,31 +357,21 @@ class Clarifier:
         *,
         correcting: bool = False,
     ) -> tuple[Answer, list[str]]:
-        text = response.text.strip()
         submitted = response.action in ("accept", "edit")
-        concrete = (
-            submitted
-            and not UNDECIDED.fullmatch(text)
-            and not HEDGED.search(text)
-            and not text.endswith("?")
-            and not SUSPICIOUS.search(text)
-        )
         # Other open decisions this answer may also settle.
-        others = {
-            other.id: other
-            for other in self.storage._list(connection, Item, item.session_id)
-            if other.id != item.id and other.classification != Classification.CONFIRMED
-        }
-        own_span, other_spans = (
-            split_answer(
+        others = open_others(self.storage, connection, item)
+        verdict = (
+            assess(
                 response.text,
                 item.label,
                 {key: other.label for key, other in others.items()},
             )
-            if concrete
-            else (None, {})
+            if submitted
+            else Assessment(False)
         )
-        confirmed = concrete and own_span is not None
+        concrete = verdict.usable
+        own_span, other_spans = verdict.own_span, verdict.other_spans
+        confirmed = verdict.specific
         if correcting and not confirmed:
             # Checked before anything is written, so a failed correction
             # leaves the earlier answer in place.
@@ -388,6 +436,7 @@ class Clarifier:
                 actor="user",
                 details={
                     "answer_id": answer.id,
+                    **({"wording": "suggested"} if response.suggested else {}),
                     "item_id": item.id,
                     "status": status,
                     **({"source_id": source.id} if source else {}),

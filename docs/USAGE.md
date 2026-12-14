@@ -149,6 +149,17 @@ Choose **Open the workspace** (or **Try the example**) on the landing page. The 
 
 The progress bar returns to earlier steps. **New request** starts again; a reload restores the current request. Evidence checks are unchanged: answers are still checked against the client’s words, and nothing is agreed until you approve. Research, when enabled, runs automatically after analysis and adds its questions to step 2.
 
+### Help with vague answers
+
+Before an answer is saved, BriefReady checks whether it actually decides something. A vague answer (“soon”, “before Diwali”, “maybe 40k”, “something modern”) is not saved straight away. Instead it shows:
+
+- **why** it is vague, for example “It doesn’t give a date. A date lets us plan the work.”
+- **what to add**, for example “an exact date”
+- up to three **specific answers** to pick. With an AI provider on, these are written for this request; otherwise they are fixed examples. Picking one fills the box so it can be edited before saving.
+- **Use my answer anyway**, which saves the answer as typed. The question then stays open and shows as “still open” when approving.
+
+Clients get the same help on their answer page (**Keep my answer** sends it as typed). Specific answers are saved without an AI call. Endpoints: `POST /sessions/SESSION_ID/questions/QUESTION_ID/check` and `POST /answer/TOKEN/check`; neither saves anything. When a suggested wording is chosen, the decision history says so.
+
 ### Who is answering?
 
 The Clarify step asks who answers the questions:

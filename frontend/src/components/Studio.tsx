@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { savedSession, saveSession } from '../session';
 import ActivityTimeline from './ActivityTimeline';
+import AnswerHelp, { type AnswerCheck } from './AnswerHelp';
 import AnswererChoice from './AnswererChoice';
 import BrowserVoiceCapture from './BrowserVoiceCapture';
 import HighlightedRequest from './HighlightedRequest';
@@ -24,7 +25,12 @@ type Item = {
 };
 type Question = { id: string; text: string; item_id: string; status: string };
 type Answered = { id: string; text: string; label: string; answer: string };
-type Submission = { question_id: string; source_id: string; text: string };
+type Submission = {
+  question_id: string;
+  source_id: string;
+  text: string;
+  suggested?: boolean;
+};
 type Field = {
   item_id: string;
   label: string;
@@ -488,20 +494,55 @@ function Clarify({
     (entry) => entry.question_id === question?.id,
   );
 
-  async function respond(action: 'accept' | 'defer' | 'reject', value = '') {
+  const [help, setHelp] = useState<AnswerCheck | null>(null);
+  const [suggested, setSuggested] = useState(false);
+
+  async function save(
+    action: 'accept' | 'defer' | 'reject',
+    value: string,
+    fromSuggestion: boolean,
+  ) {
     if (!question) return;
-    await run('Saving…', async () => {
-      const result = await call<{ also_updated?: string[] }>(
-        `/sessions/${sessionId}/questions/${question.id}/respond`,
-        { method: 'POST', body: JSON.stringify({ action, text: value }) },
+    const result = await call<{ also_updated?: string[] }>(
+      `/sessions/${sessionId}/questions/${question.id}/respond`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          action,
+          text: value,
+          ...(fromSuggestion ? { suggested: true } : {}),
+        }),
+      },
+    );
+    setNotice(
+      result.also_updated?.length
+        ? `That answer also settled: ${result.also_updated.join(', ')}.`
+        : '',
+    );
+    setAnswer('');
+    setHelp(null);
+    setSuggested(false);
+    await refresh();
+  }
+
+  function respond(
+    action: 'accept' | 'defer' | 'reject',
+    value = '',
+    fromSuggestion = false,
+  ) {
+    return run('Saving…', () => save(action, value, fromSuggestion));
+  }
+
+  // Check the answer first; a vague one gets help instead of being saved.
+  async function saveAnswer() {
+    if (!question) return;
+    await run('Checking your answer…', async () => {
+      const check = await call<AnswerCheck>(
+        `/sessions/${sessionId}/questions/${question.id}/check`,
+        { method: 'POST', body: JSON.stringify({ text: answer }) },
       );
-      setNotice(
-        result.also_updated?.length
-          ? `That answer also settled: ${result.also_updated.join(', ')}.`
-          : '',
-      );
-      setAnswer('');
-      await refresh();
+      if (check.specific) await save('accept', answer, suggested);
+      else setHelp(check);
     });
   }
 
@@ -574,7 +615,13 @@ function Clarify({
                 type="button"
                 className="button small"
                 disabled={!!busy}
-                onClick={() => void respond('accept', submission.text)}
+                onClick={() =>
+                  void respond(
+                    'accept',
+                    submission.text,
+                    !!submission.suggested,
+                  )
+                }
               >
                 Use this answer
               </button>
@@ -595,8 +642,25 @@ function Clarify({
                 ? 'Waiting for your client, or type their answer'
                 : 'Type the answer'
             }
-            onChange={(event) => setAnswer(event.target.value)}
+            onChange={(event) => {
+              setAnswer(event.target.value);
+              setHelp(null);
+            }}
           />
+          {help && (
+            <AnswerHelp
+              check={help}
+              disabled={!!busy}
+              keepLabel="Use my answer anyway"
+              note="It will be saved, but this question stays open until it’s specific."
+              onPick={(text) => {
+                setAnswer(text);
+                setSuggested(true);
+                setHelp(null);
+              }}
+              onKeep={() => void respond('accept', answer, suggested)}
+            />
+          )}
           <div className="studio-row">
             <div className="studio-links">
               <button
@@ -620,7 +684,7 @@ function Clarify({
               type="button"
               className="button"
               disabled={!!busy || !answer.trim()}
-              onClick={() => void respond('accept', answer)}
+              onClick={() => void saveAnswer()}
             >
               Save and next →
             </button>
