@@ -7,6 +7,8 @@ the same rules and is only an offer. Nothing counts until the person saves it.
 """
 
 import json
+import re
+from datetime import date, datetime, timedelta
 from importlib.resources import files
 
 from pydantic import BaseModel, Field
@@ -43,7 +45,6 @@ NEEDS = {
     "design": "colours or a named style",
 }
 EXAMPLES = {
-    "deadline": ["Live by 20 October 2027.", "Launch by 1 November 2027."],
     "budget": ["Budget is ₹40,000 in total.", "Budget is ₹35,000 to ₹45,000."],
     "pages": ["Home, Menu, Order and Contact pages."],
     "inputs": ["I will send the photos and text; you write the page copy."],
@@ -51,6 +52,39 @@ EXAMPLES = {
     "design": ["Warm pastel colours with a clean, minimal layout."],
 }
 MAX_SUGGESTION = 300
+DATES = re.compile(
+    r"\b(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9})\.?,?\s+(\d{4})\b"
+    r"|\b([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b"
+    r"|\b(\d{4})-(\d{2})-(\d{2})\b"
+)
+
+
+def dates_in(text: str) -> list[date]:
+    """Full dates written in an answer ("20 Oct 2027", "October 20, 2027")."""
+    found = []
+    for match in DATES.finditer(text):
+        day, month, year = (
+            match.group(1, 2, 3)
+            if match.group(1)
+            else (match.group(5), match.group(4), match.group(6))
+            if match.group(4)
+            else (match.group(9), match.group(8), match.group(7))
+        )
+        for pattern in ("%d %B %Y", "%d %b %Y", "%d %m %Y"):
+            try:
+                found.append(datetime.strptime(f"{day} {month} {year}", pattern).date())
+                break
+            except ValueError:
+                continue
+    return found
+
+
+def examples(kind: str | None, today: date) -> list[str]:
+    """Fixed example answers, with deadlines a few months from today."""
+    if kind == "deadline":
+        later = [today + timedelta(days=days) for days in (90, 120)]
+        return [f"Live by {day.day} {day:%B %Y}." for day in later]
+    return EXAMPLES.get(kind or "", [])
 
 
 class AnswerCheck(BaseModel):
@@ -123,13 +157,16 @@ class AnswerCoach:
             return AnswerCheck(specific=True)
         kind = decision_kind(label)
         reason = verdict.reason or "undecided"
+        today = date.today()
         good = [
             suggestion
-            for suggestion in self._suggest(request, question, text)
+            for suggestion in self._suggest(request, question, text, today)
             if self._usable(suggestion, label, other_labels)
+            # Never offer a date that has already passed.
+            and all(day >= today for day in dates_in(suggestion))
         ]
         if not good:
-            good = EXAMPLES.get(kind or "", [])
+            good = examples(kind, today)
         return AnswerCheck(
             specific=False,
             reason=reason,
@@ -146,14 +183,21 @@ class AnswerCoach:
             and assess(suggestion, label, other_labels).specific
         )
 
-    def _suggest(self, request: str, question: str, answer: str) -> list[str]:
+    def _suggest(
+        self, request: str, question: str, answer: str, today: date
+    ) -> list[str]:
         """Ask a live provider for better wording; no provider means none."""
         if getattr(self.provider, "name", "mock") == "mock" or not answer.strip():
             return []
         system = files("app.llm").joinpath("prompts/coach-v1.txt").read_text()
         system += json.dumps(Suggestions.model_json_schema())
         user = json.dumps(
-            {"request": request[:6000], "question": question, "answer": answer},
+            {
+                "today": today.isoformat(),
+                "request": request[:6000],
+                "question": question,
+                "answer": answer,
+            },
             ensure_ascii=True,
         )
         for attempt in range(2):

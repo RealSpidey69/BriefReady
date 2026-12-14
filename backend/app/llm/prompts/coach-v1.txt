@@ -7,7 +7,11 @@ that keep what they meant but add the missing specifics (an exact date, an
 amount or range with currency, named pages, who supplies what, a testable
 "done when" condition, named colours or styles). Use details from the request
 and the answer where they exist; where they do not, offer clearly different,
-realistic choices. Each answer is one or two plain sentences, no more than 200
-characters, with no hedging words such as maybe, probably, soon or ASAP, and
+realistic choices. Every date must be later than "today". If a holiday or
+event named in the request has already passed this year, use its date next
+year (for example, if today is in December, "before Diwali" means next
+year's Diwali). Do not invent names, websites,
+vendors or tools that are not in the request or answer. Each answer is one or two plain sentences,
+no more than 200 characters, with no hedging words such as maybe, probably, soon or ASAP, and
 no questions.
 JSON schema:
