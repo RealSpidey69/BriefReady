@@ -81,7 +81,11 @@ def create_app(
             storage,
             analyzer,
             Validator(storage, build_pipeline(configuration)),
-            Researcher(storage, web_enabled=configuration.research_web_enabled)
+            Researcher(
+                storage,
+                web_enabled=configuration.research_web_enabled,
+                provider=provider,
+            )
             if configuration.research_enabled
             else None,
             coach,
@@ -116,6 +120,9 @@ def create_app(
         )
         if configuration.voice_enabled:
             response.headers["X-BriefReady-Voice"] = "enabled"
+        # The workspace checks this before analysing, to run research after it.
+        if configuration.research_enabled:
+            response.headers["X-BriefReady-Research"] = "enabled"
         return HealthResponse(status="ok", database="ok")
 
     return application

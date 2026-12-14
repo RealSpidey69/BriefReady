@@ -8,7 +8,7 @@ const request =
 type Call = { url: string; method: string; body: unknown };
 
 /** A small fake of the backend that follows the real request order. */
-function fakeServer({ busy = 0 } = {}) {
+function fakeServer({ busy = 0, research = false } = {}) {
   // busy: how many AI analyses refuse before one succeeds.
   let refusals = busy;
   let quick = false;
@@ -115,7 +115,40 @@ function fakeServer({ busy = 0 } = {}) {
     if (url.endsWith('/workspace'))
       return json({
         capture: { original_request: { text: request } },
-        analysis: { items, mode: quick ? 'quick' : 'ai', provider: 'groq' },
+        analysis: {
+          items: research
+            ? [
+                ...items,
+                {
+                  id: 'r1',
+                  label: 'Hosting and domain',
+                  classification: 'Missing',
+                  quotation: null,
+                  source_type: 'research',
+                  review_reasons: ['research_suggested'],
+                },
+                {
+                  id: 'r2',
+                  label: 'Allergen labels',
+                  classification: 'Missing',
+                  quotation: null,
+                  source_type: 'research',
+                  review_reasons: ['research_suggested', 'ai_suggested'],
+                },
+              ]
+            : items,
+          mode: quick ? 'quick' : 'ai',
+          provider: 'groq',
+        },
+        research: research
+          ? {
+              domain: 'Web development',
+              reference: {
+                publisher: 'MDN Web Docs',
+                url: 'https://developer.mozilla.org/en-US/docs/Learn_web_development',
+              },
+            }
+          : null,
         questions,
         answered,
         submissions: [],
@@ -484,6 +517,34 @@ describe('guided workspace', () => {
     expect(
       screen.getByRole('button', { name: 'Re-run with AI' }),
     ).toBeInTheDocument();
+  });
+
+  it('shows which questions research added', async () => {
+    const { fetcher } = fakeServer({ research: true });
+    vi.stubGlobal('fetch', fetcher);
+    render(<Studio />);
+    fireEvent.change(screen.getByLabelText('Your request'), {
+      target: { value: request },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Find what’s missing →' }),
+    );
+    expect(
+      await screen.findByText(
+        'Research added 2 questions projects like this often miss: Hosting and domain (MDN Web Docs) · Allergen labels (AI).',
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'See what we understood' }),
+    );
+    const link = screen.getByRole('link', {
+      name: 'Commonly missed · MDN Web Docs ↗',
+    });
+    expect(link).toHaveAttribute(
+      'href',
+      'https://developer.mozilla.org/en-US/docs/Learn_web_development',
+    );
+    expect(screen.getByText('Suggested by AI')).toBeInTheDocument();
   });
 
   it('starts with the example when opened from Try the example', () => {

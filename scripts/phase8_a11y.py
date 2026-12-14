@@ -11,6 +11,14 @@ AXE = ROOT / "frontend/node_modules/axe-core/axe.min.js"
 URL = "http://localhost:3000"
 
 
+def settled(page):
+    """Wait for the screen to finish; stop at once if it shows an error."""
+    expect(page.locator(".studio-busy")).to_have_count(0)
+    errors = page.locator(".studio-card [role=alert]")
+    if errors.count():
+        raise AssertionError(f"The app showed an error: {errors.first.inner_text()}")
+
+
 def audit(page, screen):
     if not page.evaluate("Boolean(window.axe)"):
         page.add_script_tag(path=str(AXE))
@@ -94,9 +102,11 @@ def main():
             page.get_by_role("button", name="Save and next →").click()
             expect(page.get_by_text("This is vague", exact=False)).to_be_visible()
             audit(page, "vague-answer help")
-            while page.get_by_role("button", name="Not relevant").count():
+            for _ in range(30):
+                if not page.get_by_role("button", name="Not relevant").count():
+                    break
                 page.get_by_role("button", name="Not relevant").click()
-                expect(page.locator(".studio-busy")).to_have_count(0)
+                settled(page)
             page.get_by_role("button", name="Continue to approve →").click()
 
             # 3 Approve and 4 Use, with the optional price section open.

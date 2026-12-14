@@ -196,3 +196,10 @@
 - “Re-run with AI” analyses the same words as a new request instead of replacing a saved analysis, which keeps the stored snapshot append-only.
 - Busy replies (HTTP 500/502/503/504) are retried twice, after 1 and 2 seconds. In testing, Gemini’s free tier answered “high demand” (503) to about half of requests at busy times; with the retries every test analysis succeeded. Usage limits (429) and refused keys are not retried.
 - The default Gemini model is `gemini-3.5-flash-lite`, because `gemini-2.5-flash` no longer accepts new API keys.
+
+## Research you can see, and an AI checklist
+
+- Research-added questions are tagged on Clarify (“Commonly missed · publisher ↗” for curated checklists, “Suggested by AI” for the AI) and summarised in one line, so research is visible instead of looking like ordinary questions.
+- The AI checklist covers any project type, but only as suggestions: at most 3 topics, asked once per request, filtered by rules (no duplicates of existing decisions, one plain question, no injected instructions), and added as Missing decisions with no evidence. Only an answer can make them agreed.
+- The AI is called outside the database transaction, so a slow provider never holds the database; the duplicate check runs again when writing.
+- Nothing is fetched from the web for this; the curated web excerpt stays optional and off by default.

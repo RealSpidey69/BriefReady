@@ -2296,3 +2296,27 @@ mark.vague.resolved::after {
 .health button {
   color: var(--link);
 }
+
+/* Research: tag the questions it added, in black and white. */
+.research-tag {
+  display: inline-block;
+  margin: 2px 0 4px;
+  padding: 2px 7px;
+  border: 1px solid var(--ink);
+  font: 500 0.6875rem/1.5 var(--mono);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+a.research-tag:hover {
+  background: var(--ink);
+  color: #fff;
+}
+
+.research-note {
+  margin: -8px 0 16px;
+  font-size: 0.875rem;
+  color: var(--muted);
+}

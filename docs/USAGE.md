@@ -222,7 +222,7 @@ The Phase 5 endpoints are under `/sessions/SESSION_ID`:
 
 Both exports accept `?format=text` (default) or `?format=markdown`. Use the revision returned by refine or save. A stale revision or blocked approval returns 409.
 
-To run the Chromium end-to-end tests, start `LLM_PROVIDER=mock EVIDENCE_BACKEND=mock make dev` in one terminal (on Windows: set `$env:LLM_PROVIDER="mock"`, then `scripts\dev.ps1`). From the repository root in another terminal:
+To run the Chromium end-to-end tests, start `LLM_PROVIDER=mock EVIDENCE_BACKEND=mock REQUEST_LIMIT_PER_MINUTE=1000 make dev` in one terminal (on Windows: set `$env:LLM_PROVIDER="mock"` and `$env:REQUEST_LIMIT_PER_MINUTE="1000"`, then `scripts\dev.ps1`). The higher limit matters because every local request shares one address, so a full run can otherwise reach the normal 120-per-minute limit. From the repository root in another terminal:
 
 ```sh
 .venv/bin/python -m pip install playwright
@@ -249,7 +249,12 @@ The plan uses each confirmed field’s approved wording, including a rewording s
 
 ## Use optional research (Phase 7)
 
-Research is on in `.env.example` (`RESEARCH_ENABLED=true`); it uses only the local library. Analyse a request, then choose **Find research suggestions**. The panel shows a curated checklist and public reference for the matching domain. Topics the analysis missed, such as hosting and domain for a website or app-store publishing for an app, are added as **Missing** open decisions with a question to ask, and the panel lists them. They carry no client evidence, so they become Confirmed only from a verified client answer. Curated wording also replaces the built-in wording of open questions that have not been answered or reworded, unless a live provider already proposed request-specific wording for that item.
+Research is on in `.env.example` (`RESEARCH_ENABLED=true`) and runs automatically after analysis. Two sources add questions the analysis missed, as **Missing** open decisions with a question to ask:
+
+- **Curated checklists** (`backend/data/kb/`) for web, mobile app, branding, content and data/ML projects, for example hosting and domain for a website or app-store publishing for an app. On Clarify these questions are tagged **Commonly missed · MDN Web Docs ↗** (the publisher of the checklist's reference page, linked).
+- **AI checklist** (with a live provider): the AI is asked once per request what projects like this usually forget. At most 3 topics are added, after rules drop anything already covered, anything that is not one plain question, and anything that looks like instructions. They are tagged **Suggested by AI**. Without a live provider, or if the AI fails, nothing is added and analysis carries on.
+
+Clarify also says what research added, for example “Research added 3 questions projects like this often miss: Hosting and domain, Maintenance (MDN Web Docs) · Waiting list (AI).” They carry no client evidence, so they become Confirmed only from a verified client answer. Curated wording also replaces the built-in wording of open questions that have not been answered or reworded, unless a live provider already proposed request-specific wording for that item.
 
 The local library in `backend/data/kb/` covers web development (including online stores), mobile apps, branding/design, data/ML, and content writing. Domain matching and NumPy ranking run locally. The stored result has source type `research`. Verified client quotations and answers supply evidence for the brief and plan.
 
