@@ -178,3 +178,6 @@
 - Keyed by each step’s linked requirement rather than the step record, so an estimate survives a step being reworded or the plan being rebuilt.
 - The AI rough guide gives typical day ranges as advice, checked for sane values (0.25–60 days, known steps), cached per plan and never saved. Without an AI provider it is hidden, and the size picker and rate calculator still work.
 - Totals are working days with an “about N weeks” note, not calendar dates.
+- A suggestion that adds a deadline or price to a different question is dropped: in testing, a suggested page list added a launch date that clashed with the deadline answer and blocked approval.
+- A corrected answer replaces the earlier message as evidence (the earlier one stays in the history but no longer counts, unless another item still quotes it). Otherwise a corrected clash would keep blocking approval.
+- When two client answers disagree, the approval error quotes the clashing answer and points to **Change** under Answered.

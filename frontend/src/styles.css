@@ -2324,3 +2324,14 @@ mark.vague.resolved::after {
 .proposal-estimate th:not(:first-child) {
   text-align: right;
 }
+
+.studio-change {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+  list-style: none;
+}
+
+.studio-change textarea {
+  width: 100%;
+}

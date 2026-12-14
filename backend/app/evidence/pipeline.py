@@ -27,6 +27,7 @@ class EvidencePipeline:
         reasons = []
         candidates = []
         checked = []
+        conflicting = []
         supporting = None
         p = 0.0
         q = 0
@@ -83,6 +84,7 @@ class EvidencePipeline:
                             checked.append(entry.document.id)
                             if verdict.label == "contradiction":
                                 reasons.append("conflicting_client_evidence")
+                                conflicting.append(entry.document.id)
                             if entry.document.id == source.id:
                                 supporting = verdict
                         if supporting is None or supporting.label != "entailment":
@@ -116,6 +118,7 @@ class EvidencePipeline:
             candidates=candidates,
             entailment=supporting,
             checked_source_ids=checked,
+            conflicting_source_ids=conflicting,
             embedding_backend=self.retriever.embedder.name,
             entailment_backend=self.entailment.name,
         )

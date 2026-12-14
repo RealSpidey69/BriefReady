@@ -266,6 +266,23 @@ class BriefService:
                 check = self.pipeline.validate(
                     candidate, sources, human_approved=True, claim=claim
                 )
+                clash = next(
+                    (
+                        entry.document.text
+                        for entry in sources
+                        if entry.document.id in check.conflicting_source_ids
+                        and entry.document.id != item.source_document_id
+                    ),
+                    None,
+                )
+                if check.status != "pass" and clash:
+                    said = inline_text(clash, markdown=False)[:200]
+                    raise BriefConflict(
+                        f"Can't approve “{field.label}” yet: another answer "
+                        f"says something different: “{said}”. "
+                        "Change one of the answers under “Answered” on the "
+                        "Clarify step so they agree."
+                    )
                 if check.status != "pass":
                     raise BriefConflict(
                         f"Can't approve “{field.label}” yet: "

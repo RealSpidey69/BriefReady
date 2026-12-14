@@ -17,10 +17,10 @@ export default function AnswerHelp({
 }: {
   check: AnswerCheck;
   disabled: boolean;
-  keepLabel: string;
+  keepLabel?: string;
   note: string;
   onPick: (text: string) => void;
-  onKeep: () => void;
+  onKeep?: () => void;
 }) {
   return (
     <div
@@ -50,14 +50,16 @@ export default function AnswerHelp({
           </div>
         </>
       )}
-      <button
-        type="button"
-        className="text-button"
-        disabled={disabled}
-        onClick={onKeep}
-      >
-        {keepLabel}
-      </button>
+      {keepLabel && onKeep && (
+        <button
+          type="button"
+          className="text-button"
+          disabled={disabled}
+          onClick={onKeep}
+        >
+          {keepLabel}
+        </button>
+      )}
       <p className="answer-help-note">{note}</p>
     </div>
   );

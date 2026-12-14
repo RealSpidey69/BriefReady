@@ -694,14 +694,18 @@ function Clarify({
       ) : null}
       {notice && <p role="status">{notice}</p>}
       {!!answered.length && (
-        <details className="studio-answered">
+        <details className="studio-answered" open={!open.length}>
           <summary>Answered ({answered.length})</summary>
           <ul>
             {answered.map((entry) => (
-              <li key={entry.id} dir="auto">
-                <span className="studio-muted">{entry.label}:</span>{' '}
-                {entry.answer}
-              </li>
+              <AnsweredItem
+                key={entry.id}
+                sessionId={sessionId}
+                entry={entry}
+                busy={busy}
+                run={run}
+                refresh={refresh}
+              />
             ))}
           </ul>
         </details>
@@ -719,6 +723,118 @@ function Clarify({
         )}
       </div>
     </>
+  );
+}
+
+/** A saved answer that can be changed; a change must still be specific. */
+function AnsweredItem({
+  sessionId,
+  entry,
+  busy,
+  run,
+  refresh,
+}: {
+  sessionId: string;
+  entry: Answered;
+  busy: string;
+  run: Run;
+  refresh: () => Promise<Snapshot>;
+}) {
+  const [text, setText] = useState<string | null>(null);
+  const [help, setHelp] = useState<AnswerCheck | null>(null);
+  const [suggested, setSuggested] = useState(false);
+  const base = `/sessions/${sessionId}/questions/${entry.id}`;
+
+  async function change() {
+    if (text === null) return;
+    await run('Checking your answer…', async () => {
+      const check = await call<AnswerCheck>(`${base}/check`, {
+        method: 'POST',
+        body: JSON.stringify({ text }),
+      });
+      if (!check.specific) {
+        setHelp(check);
+        return;
+      }
+      await call(`${base}/respond`, {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'edit',
+          text,
+          ...(suggested ? { suggested: true } : {}),
+        }),
+      });
+      setText(null);
+      setHelp(null);
+      await refresh();
+    });
+  }
+
+  if (text === null)
+    return (
+      <li dir="auto">
+        <span className="studio-muted">{entry.label}:</span> {entry.answer}{' '}
+        <button
+          type="button"
+          className="text-button"
+          disabled={!!busy}
+          onClick={() => {
+            setText(entry.answer);
+            setSuggested(false);
+          }}
+        >
+          Change
+        </button>
+      </li>
+    );
+  return (
+    <li className="studio-change">
+      <label htmlFor={`change-${entry.id}`}>{entry.label}</label>
+      <textarea
+        id={`change-${entry.id}`}
+        dir="auto"
+        rows={2}
+        maxLength={2000}
+        value={text}
+        disabled={!!busy}
+        onChange={(event) => {
+          setText(event.target.value);
+          setHelp(null);
+        }}
+      />
+      {help && (
+        <AnswerHelp
+          check={help}
+          disabled={!!busy}
+          note="A changed answer must be specific, so the earlier one stays until then."
+          onPick={(value) => {
+            setText(value);
+            setSuggested(true);
+            setHelp(null);
+          }}
+        />
+      )}
+      <div className="studio-links">
+        <button
+          type="button"
+          className="button small"
+          disabled={!!busy || !text.trim()}
+          onClick={() => void change()}
+        >
+          Save change
+        </button>
+        <button
+          type="button"
+          className="text-button"
+          onClick={() => {
+            setText(null);
+            setHelp(null);
+          }}
+        >
+          Cancel
+        </button>
+      </div>
+    </li>
   );
 }
 

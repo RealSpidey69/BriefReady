@@ -169,6 +169,8 @@ Before an answer is saved, BriefReady checks whether it actually decides somethi
 - up to three **specific answers** to pick. With an AI provider on, these are written for this request; otherwise they are fixed examples. Picking one fills the box so it can be edited before saving.
 - **Use my answer anyway**, which saves the answer as typed. The question then stays open and shows as “still open” when approving.
 
+Saved answers are listed under **Answered** on the Clarify step; **Change** replaces one (the new answer must be specific, and the old one stops counting as evidence). If two answers disagree, for example two different launch dates, approval names the clashing answer so it can be changed. Suggestions only answer the question asked: they never add a date or price the question didn’t ask about.
+
 Clients get the same help on their answer page (**Keep my answer** sends it as typed). Specific answers are saved without an AI call. Endpoints: `POST /sessions/SESSION_ID/questions/QUESTION_ID/check` and `POST /answer/TOKEN/check`; neither saves anything. When a suggested wording is chosen, the decision history says so.
 
 ### Who is answering?
