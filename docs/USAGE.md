@@ -149,6 +149,17 @@ Choose **Open the workspace** (or **Try the example**) on the landing page. The 
 
 The progress bar returns to earlier steps. **New request** starts again; a reload restores the current request. Evidence checks are unchanged: answers are still checked against the client’s words, and nothing is agreed until you approve. Research, when enabled, runs automatically after analysis and adds its questions to step 2.
 
+### Price and timeline (optional)
+
+On the **Use** screen, **Add a price and timeline** lets the freelancer add their own estimate to the proposal. BriefReady never makes up effort or cost.
+
+- Type a **day rate** and the **days** for each of your steps. Prices and totals are worked out as you type; client-owned steps are not priced.
+- Not sure? **Don’t know your day rate?** turns a monthly earnings target into a day rate. **Small / Medium / Large** fill in 0.5, 2 or 5 days, which can be edited. With an AI provider on, **Get an AI rough guide** shows a typical days range per step (“usually 1–3 days, not a quote”); **Use 2 days** fills in the middle, and nothing is filled in until you click.
+- The total shows working days (about how many weeks) and price, and whether it fits the client’s confirmed budget or by how much it is over.
+- Untick **Include in the proposal** to leave it out. The numbers are kept.
+
+When included, the PDF proposal gets a price and timeline table, and the final prompt ends with the estimated effort. Changing the estimate never changes the approved brief or plan. Endpoints: `GET` and `PUT /sessions/SESSION_ID/estimates`, and `POST /sessions/SESSION_ID/estimates/guide`.
+
 ### Help with vague answers
 
 Before an answer is saved, BriefReady checks whether it actually decides something. A vague answer (“soon”, “before Diwali”, “maybe 40k”, “something modern”) is not saved straight away. Instead it shows:

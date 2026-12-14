@@ -16,6 +16,7 @@ from app.db import check_database, initialize_database
 from app.llm.providers import Provider, select_provider
 from app.services.analysis import Analyzer
 from app.services.coach import AnswerCoach
+from app.services.estimates import Estimates
 from app.services.research import Researcher
 from app.services.storage import Storage
 from app.services.validation import Validator, build_pipeline
@@ -84,6 +85,7 @@ def create_app(
             if configuration.research_enabled
             else None,
             coach,
+            Estimates(storage, provider),
         )
     )
 

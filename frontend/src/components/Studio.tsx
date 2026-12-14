@@ -8,6 +8,7 @@ import AnswererChoice from './AnswererChoice';
 import BrowserVoiceCapture from './BrowserVoiceCapture';
 import HighlightedRequest from './HighlightedRequest';
 import PlanEditor, { type Plan } from './PlanEditor';
+import PriceTimeline from './PriceTimeline';
 import ProposalDocument from './ProposalDocument';
 import VoiceCapture from './VoiceCapture';
 import { savedAnswerer, type Answerer } from './answerer';
@@ -999,6 +1000,10 @@ function Use({
           value={fallback}
         />
       )}
+      <PriceTimeline
+        sessionId={sessionId}
+        onSaved={() => setPlanVersion((value) => value + 1)}
+      />
       <p className="studio-step-label">BEFORE AND AFTER</p>
       <div className="studio-compare">
         <section aria-label="Before">

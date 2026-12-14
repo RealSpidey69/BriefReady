@@ -24,6 +24,7 @@ from app.schemas.domain import (
     SourceDocument,
     SourceType,
 )
+from app.schemas.estimate import EstimateUpdate, EstimateView, GuideResult
 from app.schemas.plan import (
     ApproveAllResult,
     PlanDecision,
@@ -37,6 +38,7 @@ from app.services.analysis import AnalysisInputError, Analyzer
 from app.services.brief import BriefConflict, BriefService
 from app.services.clarification import ClarificationConflict, Clarifier
 from app.services.coach import AnswerCheck, AnswerCoach, AnswerText
+from app.services.estimates import EstimateConflict, Estimates
 from app.services.plan import PlanConflict, Planner
 from app.services.proposal import ProposalService
 from app.services.research import Researcher
@@ -51,9 +53,33 @@ def session_router(
     validator: Validator,
     researcher: Researcher | None = None,
     coach: AnswerCoach | None = None,
+    estimates: Estimates | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/sessions", tags=["sessions"])
     coach = coach or AnswerCoach(storage, MockProvider())
+    estimates = estimates or Estimates(storage, MockProvider())
+
+    def estimate_errors(action):
+        try:
+            return action()
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail="Session not found") from error
+        except EstimateConflict as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+
+    @router.get("/{session_id}/estimates", response_model=EstimateView)
+    def get_estimates(session_id: str):
+        """The freelancer's own price and timeline for the approved plan."""
+        return estimate_errors(lambda: estimates.view(session_id))
+
+    @router.put("/{session_id}/estimates", response_model=EstimateView)
+    def put_estimates(session_id: str, update: EstimateUpdate):
+        return estimate_errors(lambda: estimates.update(session_id, update))
+
+    @router.post("/{session_id}/estimates/guide", response_model=GuideResult)
+    def estimate_guide(session_id: str):
+        """Typical day ranges from the AI provider: advice only, never saved."""
+        return estimate_errors(lambda: estimates.guide(session_id))
 
     clarifier = Clarifier(storage, validator, researcher)
 
@@ -152,6 +178,8 @@ def session_router(
             ("Question", "question_settled_by_other_answer"): (
                 "Decision settled by another answer"
             ),
+            ("Session", "estimate_settings_set"): "Price settings updated",
+            ("Milestone", "estimate_set"): "Estimate updated",
             ("Brief", "created"): "Draft brief built",
             ("Brief", "refined"): "Brief refreshed",
             ("Brief", "edited"): "Brief wording edited",

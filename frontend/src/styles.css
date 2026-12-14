@@ -2199,3 +2199,128 @@ mark.vague.resolved::after {
   font-size: 0.8125rem;
   color: #633806;
 }
+
+/* Optional price and timeline on the Use screen. */
+.price-timeline {
+  margin: 18px 0 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+}
+
+.price-timeline > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.price-timeline .studio-sub {
+  margin-top: 10px;
+}
+
+.price-rate {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.price-rate input,
+.price-step-inputs input {
+  width: 7rem;
+  padding: 6px 8px;
+  border: 1px solid #a9a9b0;
+  font: inherit;
+}
+
+.price-rate select {
+  padding: 6px;
+  font: inherit;
+}
+
+.price-helper {
+  margin-bottom: 12px;
+  font-size: 0.9375rem;
+}
+
+.price-helper summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.price-steps {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.price-steps li {
+  display: grid;
+  gap: 4px;
+  padding: 10px 0;
+  border-bottom: 1px solid #ececee;
+}
+
+.price-step-inputs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.price-step-inputs input {
+  width: 5rem;
+}
+
+.price-size {
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  background: #fff;
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.price-amount {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.price-guide {
+  color: #633806;
+}
+
+.price-total {
+  margin-top: 12px;
+}
+
+.price-total p {
+  margin: 4px 0;
+}
+
+.price-fits {
+  color: #085041;
+}
+
+.price-over {
+  color: #8a1f11;
+}
+
+.proposal-estimate {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 8px;
+}
+
+.proposal-estimate th,
+.proposal-estimate td {
+  padding: 4px 6px;
+  border-bottom: 1px solid #ddd;
+  text-align: left;
+}
+
+.proposal-estimate td:not(:first-child),
+.proposal-estimate th:not(:first-child) {
+  text-align: right;
+}

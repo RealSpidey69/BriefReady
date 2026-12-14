@@ -32,11 +32,30 @@ class ProposalStep(BaseModel):
     owner: Literal["team", "client"]
     agreed: str
     client_quote: str
+    # The freelancer's own estimate, when they added one.
+    days: float | None = None
+    price: float | None = None
 
 
 class ProposalPhase(BaseModel):
     name: str
     steps: list[ProposalStep]
+
+
+class ProposalEstimate(BaseModel):
+    """The freelancer's price and timeline. Typed by them, never generated."""
+
+    currency: str
+    day_rate: float | None = None
+    total_days: float
+    total_price: float | None = None
+    total_price_text: str | None = None
+    weeks: str | None = None
+    estimated: int
+    priceable: int
+    budget_text: str | None = None
+    fits: bool | None = None
+    over_by_text: str | None = None
 
 
 class ProposalCounts(BaseModel):
@@ -65,5 +84,6 @@ class ProposalView(BaseModel):
     open_decisions: list[OpenDecision] = Field(default_factory=list)
     plan: list[ProposalPhase] = Field(default_factory=list)
     done_when: list[str] = Field(default_factory=list)
+    estimate: ProposalEstimate | None = None
     counts: ProposalCounts
     final_prompt: str
