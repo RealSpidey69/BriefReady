@@ -268,7 +268,7 @@ class BriefService:
                 )
                 clash = next(
                     (
-                        entry.document.text
+                        entry.document
                         for entry in sources
                         if entry.document.id in check.conflicting_source_ids
                         and entry.document.id != item.source_document_id
@@ -276,12 +276,20 @@ class BriefService:
                     None,
                 )
                 if check.status != "pass" and clash:
-                    said = inline_text(clash, markdown=False)[:200]
+                    said = inline_text(clash.text, markdown=False)[:200]
+                    other = next(
+                        (
+                            i.label
+                            for i in items
+                            if i.source_document_id == clash.id and i.id != item.id
+                        ),
+                        None,
+                    )
+                    whose = f"your “{other}” answer" if other else "another answer"
                     raise BriefConflict(
-                        f"Can't approve “{field.label}” yet: another answer "
-                        f"says something different: “{said}”. "
-                        "Change one of the answers under “Answered” on the "
-                        "Clarify step so they agree."
+                        f"Can't approve “{field.label}” yet: {whose} says "
+                        f"something different: “{said}”. Use “Change answer” "
+                        "next to one of them so they agree."
                     )
                 if check.status != "pass":
                     raise BriefConflict(

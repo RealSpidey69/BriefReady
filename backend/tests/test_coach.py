@@ -239,7 +239,7 @@ def test_two_answers_that_disagree_are_named_and_can_be_changed(tmp_path):
         )
         assert blocked.status_code == 409
         detail = blocked.json()["detail"]
-        assert "another answer says something different" in detail
+        assert "your “Pages” answer says something different" in detail
         assert "live by 8 Nov 2099" in detail
 
         # Changing the clashing answer lets the brief be approved.

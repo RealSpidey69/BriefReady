@@ -2335,3 +2335,7 @@ mark.vague.resolved::after {
 .studio-change textarea {
   width: 100%;
 }
+
+.studio-edit-help {
+  grid-column: 1 / -1;
+}

@@ -25,7 +25,13 @@ type Item = {
   source_type?: string;
 };
 type Question = { id: string; text: string; item_id: string; status: string };
-type Answered = { id: string; text: string; label: string; answer: string };
+type Answered = {
+  id: string;
+  text: string;
+  label: string;
+  answer: string;
+  item_id?: string;
+};
 type Submission = {
   question_id: string;
   source_id: string;
@@ -859,6 +865,12 @@ function Approve({
   const [preview, setPreview] = useState<PreviewStep[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const [help, setHelp] = useState<AnswerCheck | null>(null);
+  // Fields that came from an answer are changed by changing the answer itself,
+  // so the evidence check sees the new words.
+  const answerFor = new Map(
+    (snapshot.answered ?? []).map((entry) => [entry.item_id, entry]),
+  );
   const sources = new Map(
     (snapshot.analysis?.items ?? []).map((item) => [item.id, item.source_type]),
   );
@@ -886,6 +898,29 @@ function Approve({
 
   async function saveEdit(field: Field) {
     if (!brief) return;
+    const answer = answerFor.get(field.item_id);
+    if (answer) {
+      await run('Checking your answer…', async () => {
+        const base = `/sessions/${sessionId}/questions/${answer.id}`;
+        const check = await call<AnswerCheck>(`${base}/check`, {
+          method: 'POST',
+          body: JSON.stringify({ text: draft }),
+        });
+        if (!check.specific) {
+          setHelp(check);
+          return;
+        }
+        await call(`${base}/respond`, {
+          method: 'POST',
+          body: JSON.stringify({ action: 'edit', text: draft }),
+        });
+        await refresh();
+        await load();
+        setEditing(null);
+        setHelp(null);
+      });
+      return;
+    }
     await run('Saving…', async () => {
       const next = await call<Brief>(`/sessions/${sessionId}/brief`, {
         method: 'PATCH',
@@ -934,7 +969,10 @@ function Approve({
                     dir="auto"
                     value={draft}
                     disabled={!!busy}
-                    onChange={(event) => setDraft(event.target.value)}
+                    onChange={(event) => {
+                      setDraft(event.target.value);
+                      setHelp(null);
+                    }}
                   />
                   <button
                     type="button"
@@ -947,10 +985,26 @@ function Approve({
                   <button
                     type="button"
                     className="text-button"
-                    onClick={() => setEditing(null)}
+                    onClick={() => {
+                      setEditing(null);
+                      setHelp(null);
+                    }}
                   >
                     Cancel
                   </button>
+                  {help && (
+                    <div className="studio-edit-help">
+                      <AnswerHelp
+                        check={help}
+                        disabled={!!busy}
+                        note="A changed answer must be specific, so the earlier one stays until then."
+                        onPick={(value) => {
+                          setDraft(value);
+                          setHelp(null);
+                        }}
+                      />
+                    </div>
+                  )}
                 </div>
               ) : (
                 <>
@@ -967,10 +1021,13 @@ function Approve({
                     disabled={!!busy}
                     onClick={() => {
                       setEditing(field.item_id);
-                      setDraft(field.value);
+                      setHelp(null);
+                      setDraft(
+                        answerFor.get(field.item_id)?.answer ?? field.value,
+                      );
                     }}
                   >
-                    Edit
+                    {answerFor.has(field.item_id) ? 'Change answer' : 'Edit'}
                   </button>
                 </>
               )}

@@ -25,8 +25,13 @@ function fakeServer() {
     },
   ];
   let approved = false;
-  let answered: { id: string; text: string; label: string; answer: string }[] =
-    [];
+  let answered: {
+    id: string;
+    text: string;
+    label: string;
+    answer: string;
+    item_id: string;
+  }[] = [];
   const items = [
     {
       id: 'i1',
@@ -63,6 +68,15 @@ function fakeServer() {
         value: 'To be confirmed',
         quotation: null,
       },
+      // The budget becomes agreed once its question is answered.
+      ...answered
+        .filter((entry) => entry.item_id === 'i3')
+        .map((entry) => ({
+          item_id: 'i3',
+          label: 'Budget',
+          value: entry.answer,
+          quotation: entry.answer,
+        })),
     ],
   });
   const json = (body: unknown) => ({
@@ -127,8 +141,9 @@ function fakeServer() {
           answered.push({
             id,
             text: asked.text,
-            label: 'Deadline',
+            label: asked.item_id === 'i3' ? 'Budget' : 'Deadline',
             answer: text,
+            item_id: asked.item_id,
           });
         questions = questions.filter((q) => q.id !== id);
       }
@@ -360,6 +375,48 @@ describe('guided workspace', () => {
       action: 'edit',
       text: 'Live by 1 November 2027.',
     });
+  });
+
+  it('changes an answer from the approve screen', async () => {
+    const { fetcher, calls } = fakeServer();
+    vi.stubGlobal('fetch', fetcher);
+    render(<Studio />);
+    fireEvent.change(screen.getByLabelText('Your request'), {
+      target: { value: request },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Find what’s missing →' }),
+    );
+    await screen.findByText('QUESTION 1 OF 2');
+    fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
+    await screen.findByRole('heading', {
+      name: 'What budget should we work within?',
+    });
+    fireEvent.change(screen.getByLabelText('Answer'), {
+      target: { value: 'Budget is 40000 rupees.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save and next →' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Continue to approve →' }),
+    );
+    // Request wording keeps "Edit"; an answer gets "Change answer".
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Change answer' }),
+    );
+    const box = screen.getByLabelText('Budget') as HTMLInputElement;
+    expect(box.value).toBe('Budget is 40000 rupees.');
+    fireEvent.change(box, { target: { value: 'Budget is 45000 rupees.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(screen.getByText(/Budget is 45000 rupees/)).toBeInTheDocument(),
+    );
+    expect(
+      calls.find(
+        (c) => (c.body as { action?: string } | null)?.action === 'edit',
+      )?.body,
+    ).toEqual({ action: 'edit', text: 'Budget is 45000 rupees.' });
+    // The brief wording was not edited instead.
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
   });
 
   it('starts with the example when opened from Try the example', () => {
