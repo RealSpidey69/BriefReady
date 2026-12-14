@@ -1376,6 +1376,78 @@ footer {
   white-space: pre-wrap;
 }
 
+.browser-dictation {
+  margin-block: 0;
+  padding: 0 16px;
+  border-radius: 12px;
+  background: var(--canvas);
+}
+
+.browser-dictation summary {
+  padding-block: 12px;
+  font-size: 0.925rem;
+}
+
+.browser-dictation summary::marker {
+  color: var(--link);
+}
+
+.browser-dictation-body {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+  padding-block: 14px 16px;
+  border-block-start: 1px solid var(--line);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.browser-dictation-field {
+  display: grid;
+  gap: 6px;
+  width: min(100%, 16rem);
+  font-weight: 600;
+}
+
+.browser-dictation select {
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid #a9a9b0;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+}
+
+.browser-dictation .capture-check {
+  display: flex;
+  align-items: start;
+  gap: 10px;
+  color: var(--muted);
+}
+
+.browser-dictation .capture-check input {
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+  accent-color: var(--action);
+}
+
+.browser-dictation-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  color: var(--muted);
+}
+
+.browser-dictation textarea:read-only {
+  min-height: 0;
+  background: #fff;
+}
+
 .workspace-progress {
   grid-column: 1 / -1;
   padding: 12px 24px;

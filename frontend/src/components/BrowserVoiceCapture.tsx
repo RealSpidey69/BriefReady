@@ -118,83 +118,90 @@ export default function BrowserVoiceCapture({
   }
 
   return (
-    <details className="capture-option">
+    <details className="capture-option browser-dictation">
       <summary>Dictate a request</summary>
-      {!SpeechRecognition ? (
-        <p>
-          Browser dictation is unavailable here. Try Chrome or Edge, or use your
-          device’s keyboard dictation in the request field.
-        </p>
-      ) : (
-        <>
-          <label htmlFor="speech-language">Spoken language</label>
-          <select
-            id="speech-language"
-            value={language}
-            disabled={disabled || listening}
-            onChange={(event) => setLanguage(event.target.value)}
-          >
-            {languages.map(([code, name]) => (
-              <option key={code} value={code}>
-                {name}
-              </option>
-            ))}
-          </select>
-          <label className="capture-check">
-            <input
-              type="checkbox"
-              checked={consent}
-              disabled={disabled || listening}
-              onChange={(event) => setConsent(event.target.checked)}
-            />
-            I agree to use browser dictation. My browser may send audio to its
-            speech recognition service.
-          </label>
-          <button
-            type="button"
-            className="button ghost small"
-            disabled={!listening && (disabled || !consent)}
-            onClick={() => (listening ? active.current?.stop() : start())}
-          >
-            {listening ? 'Stop recording' : 'Start recording'}
-          </button>
-          <p role="status">{listening ? 'Listening…' : message}</p>
-          {transcript && !listening && (
-            <>
-              <label htmlFor="browser-transcript">Original transcript</label>
-              <textarea
-                id="browser-transcript"
-                dir="auto"
-                value={transcript}
-                readOnly
-                rows={3}
+      <div className="browser-dictation-body">
+        {!SpeechRecognition ? (
+          <p>
+            Browser dictation is unavailable here. Try Chrome or Edge, or use
+            your device’s keyboard dictation in the request field.
+          </p>
+        ) : (
+          <>
+            <label className="browser-dictation-field">
+              Spoken language
+              <select
+                value={language}
+                disabled={disabled || listening}
+                onChange={(event) => setLanguage(event.target.value)}
+              >
+                {languages.map(([code, name]) => (
+                  <option key={code} value={code}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="capture-check">
+              <input
+                type="checkbox"
+                checked={consent}
+                disabled={disabled || listening}
+                onChange={(event) => setConsent(event.target.checked)}
               />
-              <label className="capture-check">
-                <input
-                  type="checkbox"
-                  checked={verified}
-                  disabled={disabled}
-                  onChange={(event) => setVerified(event.target.checked)}
-                />
-                I reviewed the transcript.
-              </label>
+              <span>
+                I agree to use browser dictation. My browser may send audio to
+                its speech recognition service.
+              </span>
+            </label>
+            <div className="browser-dictation-actions">
               <button
                 type="button"
-                className="button ghost small"
-                disabled={disabled || !verified}
-                onClick={() => {
-                  onUse(transcript);
-                  setMessage(
-                    'Transcript added to the request. You can edit it before analysing.',
-                  );
-                }}
+                className="button small"
+                disabled={!listening && (disabled || !consent)}
+                onClick={() => (listening ? active.current?.stop() : start())}
               >
-                Use reviewed transcript
+                {listening ? 'Stop recording' : 'Start recording'}
               </button>
-            </>
-          )}
-        </>
-      )}
+              <p role="status">{listening ? 'Listening…' : message}</p>
+            </div>
+            {transcript && !listening && (
+              <>
+                <label htmlFor="browser-transcript">Original transcript</label>
+                <textarea
+                  id="browser-transcript"
+                  dir="auto"
+                  value={transcript}
+                  readOnly
+                  rows={3}
+                />
+                <label className="capture-check">
+                  <input
+                    type="checkbox"
+                    checked={verified}
+                    disabled={disabled}
+                    onChange={(event) => setVerified(event.target.checked)}
+                  />
+                  <span>I reviewed the transcript.</span>
+                </label>
+                <button
+                  type="button"
+                  className="button ghost small"
+                  disabled={disabled || !verified}
+                  onClick={() => {
+                    onUse(transcript);
+                    setMessage(
+                      'Transcript added to the request. You can edit it before analysing.',
+                    );
+                  }}
+                >
+                  Use reviewed transcript
+                </button>
+              </>
+            )}
+          </>
+        )}
+      </div>
     </details>
   );
 }
