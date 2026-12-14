@@ -25,9 +25,24 @@ export type Proposal = {
       owner: 'team' | 'client';
       agreed: string;
       client_quote: string;
+      days?: number | null;
+      price?: number | null;
     }[];
   }[];
   done_when: string[];
+  estimate?: {
+    currency: string;
+    day_rate: number | null;
+    total_days: number;
+    total_price: number | null;
+    total_price_text: string | null;
+    weeks: string | null;
+    estimated: number;
+    priceable: number;
+    budget_text: string | null;
+    fits: boolean | null;
+    over_by_text: string | null;
+  } | null;
   counts: {
     words_before: number;
     words_after: number;
@@ -38,6 +53,12 @@ export type Proposal = {
   };
   final_prompt: string;
 };
+
+/** ₹1,20,000 for rupees (Indian grouping); $120,000 otherwise. */
+export function formatMoney(amount: number, currency: string) {
+  const locale = currency === '₹' ? 'en-IN' : 'en-US';
+  return `${currency}${Math.round(amount).toLocaleString(locale)}`;
+}
 
 export function proposalDate(value: string) {
   // The server sends a calendar date (YYYY-MM-DD); format it without time zones.

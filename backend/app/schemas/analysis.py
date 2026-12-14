@@ -30,3 +30,7 @@ class AnalysisResult(BaseModel):
     attempts: int = Field(ge=1, le=2)
     items: list[Item] = Field(default_factory=list)
     review_reasons: list[str] = Field(default_factory=list)
+    # "quick": the built-in checks ran instead of AI, at the person's request.
+    mode: Literal["ai", "quick"] = "ai"
+    # When the AI was busy, the provider's own wait hint in seconds.
+    retry_after: int | None = None

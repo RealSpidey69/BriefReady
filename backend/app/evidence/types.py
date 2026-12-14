@@ -37,6 +37,8 @@ class ValidationResult(BaseModel):
     candidates: list[Candidate] = Field(default_factory=list)
     entailment: EntailmentResult | None = None
     checked_source_ids: list[str] = Field(default_factory=list)
+    # Client messages that disagree with the claim, so people can fix them.
+    conflicting_source_ids: list[str] = Field(default_factory=list)
     embedding_backend: str
     entailment_backend: str
 

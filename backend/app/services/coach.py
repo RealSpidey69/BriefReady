@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from app.llm.providers import Provider, ProviderError
 from app.schemas.domain import Item, Question
 from app.services.analysis import SUSPICIOUS
-from app.services.answers import decision_kind
+from app.services.answers import PATTERNS, decision_kind
 from app.services.clarification import assess, open_others
 from app.services.sharing import Sharing
 from app.services.storage import NotFoundError, Storage
@@ -164,6 +164,7 @@ class AnswerCoach:
             if self._usable(suggestion, label, other_labels)
             # Never offer a date that has already passed.
             and all(day >= today for day in dates_in(suggestion))
+            and not self._off_topic(suggestion, kind)
         ]
         if not good:
             good = examples(kind, today)
@@ -174,6 +175,19 @@ class AnswerCoach:
             needs=NEEDS.get(kind or ""),
             suggestions=list(dict.fromkeys(good))[:3],
         )
+
+    @staticmethod
+    def _off_topic(suggestion: str, kind: str | None) -> bool:
+        """A deadline or price the question didn't ask for.
+
+        A suggestion for one question must not settle another decision with
+        details the person never gave; that later shows up as two answers
+        that disagree.
+        """
+        return (
+            kind != "deadline"
+            and bool(dates_in(suggestion) or PATTERNS["deadline"].search(suggestion))
+        ) or (kind != "budget" and bool(PATTERNS["budget"].search(suggestion)))
 
     @staticmethod
     def _usable(suggestion: str, label: str, other_labels: dict[str, str]) -> bool:

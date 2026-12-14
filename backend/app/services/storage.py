@@ -75,6 +75,14 @@ class Storage:
             and event.action == "source_verified"
             and event.actor != "system"
         }
+        # A corrected answer replaces the earlier one: the earlier message stops
+        # counting as evidence unless another item still quotes it.
+        quoted = {item.source_document_id for item in records[Item]}
+        verified -= {
+            event.details.get("previous_source_id")
+            for event in events
+            if event.action == "answer_corrected"
+        } - quoted
         sources = [
             EvidenceSource(
                 document=source,

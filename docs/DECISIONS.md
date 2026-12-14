@@ -169,3 +169,28 @@
 - AI only suggests wording, and only for vague answers. Every suggestion is checked by the same rules and screened for injected instructions; nothing counts until the person picks or edits it and saves. Evidence still quotes the saved answer.
 - Choosing a suggestion is recorded in the audit event (`wording: suggested`) and shown in the history.
 - A vague answer can still be kept: it is saved and the question stays open, so nobody is blocked.
+
+## Price and timeline
+
+- Estimates are the freelancer’s own numbers (days per step and one day rate). The app only multiplies, adds and compares with the client’s confirmed budget; it never fills in a number by itself.
+- They are optional and entered after approval, on the Use screen. They are not part of what the client approves, so changing them never invalidates the brief or plan.
+- Stored as append-only audit events (`estimate_settings_set`, `estimate_set`; the latest wins). This needs no database migration and keeps every change in the history.
+- Keyed by each step’s linked requirement rather than the step record, so an estimate survives a step being reworded or the plan being rebuilt.
+- The AI rough guide gives typical day ranges as advice, checked for sane values (0.25–60 days, known steps), cached per plan and never saved. Without an AI provider it is hidden, and the size picker and rate calculator still work.
+- Totals are working days with an “about N weeks” note, not calendar dates.
+- A suggestion that adds a deadline or price to a different question is dropped: in testing, a suggested page list added a launch date that clashed with the deadline answer and blocked approval.
+- A corrected answer replaces the earlier message as evidence (the earlier one stays in the history but no longer counts, unless another item still quotes it). Otherwise a corrected clash would keep blocking approval.
+- When two client answers disagree, the approval error quotes the clashing answer and points to **Change** under Answered.
+
+## One story for the demo
+
+- The main story is one person with a rough idea who gets an AI-ready prompt; client work (a client answer link, a PDF proposal, a price) is the second use of the same brief.
+- So the default wording speaks to the person themselves: “I’ll answer” is chosen by default, plan input steps read “(your part)”, and the main action is **Copy AI-ready prompt**. Client wording appears only where it is client work: after choosing **Ask my client**, on the client’s answer page, under **Working for a client?** and in the PDF proposal.
+- The copied prompt is written for an AI builder (“Build the online store described below.”) rather than addressed to a client.
+
+## When the AI is busy
+
+- Provider errors say why: `rate_limited` (HTTP 429, with the provider’s `Retry-After` wait), `unavailable` (other HTTP errors, timeouts, network) or `invalid` (unusable output). Messages stay sanitized.
+- An optional backup provider (`LLM_FALLBACK_PROVIDER`, for example Gemini behind Groq) answers when the main one refuses. A rate-limited provider rests for its wait so later requests go straight to the backup. The analysis records the provider that actually answered.
+- If every provider refuses, nothing is saved and the person chooses: **Try again**, or **Continue with quick check** (the built-in checks). The quick check is never applied silently and is labelled on the next screen, because a weaker analysis presented as AI would mislead.
+- “Re-run with AI” analyses the same words as a new request instead of replacing a saved analysis, which keeps the stored snapshot append-only.

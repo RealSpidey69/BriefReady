@@ -1,4 +1,4 @@
-import { proposalDate, type Proposal } from './proposal';
+import { formatMoney, proposalDate, type Proposal } from './proposal';
 
 export default function ProposalDocument({ proposal }: { proposal: Proposal }) {
   const approved = proposal.status === 'APPROVED';
@@ -70,6 +70,66 @@ export default function ProposalDocument({ proposal }: { proposal: Proposal }) {
           </p>
         )}
       </section>
+
+      {proposal.estimate && (
+        <section>
+          <h3>Price and timeline (freelancer’s estimate)</h3>
+          <table className="proposal-estimate">
+            <thead>
+              <tr>
+                <th scope="col">Step</th>
+                <th scope="col">Days</th>
+                {proposal.estimate.day_rate && <th scope="col">Price</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {proposal.plan
+                .flatMap((phase) => phase.steps)
+                .filter((step) => step.owner === 'team')
+                .map((step) => (
+                  <tr key={step.number}>
+                    <td dir="auto">
+                      {step.number}. {step.title}
+                    </td>
+                    <td>{step.days ?? '—'}</td>
+                    {proposal.estimate?.day_rate && (
+                      <td>
+                        {step.price != null
+                          ? formatMoney(step.price, proposal.estimate.currency)
+                          : '—'}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row">Total</th>
+                <td>
+                  {proposal.estimate.total_days}
+                  {proposal.estimate.weeks && ` (${proposal.estimate.weeks})`}
+                </td>
+                {proposal.estimate.day_rate && (
+                  <td>{proposal.estimate.total_price_text ?? '—'}</td>
+                )}
+              </tr>
+            </tfoot>
+          </table>
+          {proposal.estimate.estimated < proposal.estimate.priceable && (
+            <p className="proposal-note">
+              {proposal.estimate.estimated} of {proposal.estimate.priceable}{' '}
+              steps estimated so far.
+            </p>
+          )}
+          {proposal.estimate.budget_text && proposal.estimate.fits !== null && (
+            <p className="proposal-note" dir="auto">
+              {proposal.estimate.fits
+                ? `Within your budget (${proposal.estimate.budget_text}).`
+                : `${proposal.estimate.over_by_text} over your budget (${proposal.estimate.budget_text}).`}
+            </p>
+          )}
+        </section>
+      )}
 
       <section>
         <h3>Still to confirm</h3>

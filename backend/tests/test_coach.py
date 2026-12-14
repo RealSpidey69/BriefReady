@@ -203,3 +203,53 @@ def test_client_link_check_is_limited_to_open_questions(tmp_path):
             f"/answer/{token}/check", json={"question_id": pages, "text": "Home"}
         )
         assert closed.status_code == 404
+
+
+def test_suggestions_never_add_a_deadline_or_price_off_topic():
+    provider = FakeProvider(
+        json.dumps(
+            {
+                "suggestions": [
+                    "Home, Gallery and Cart – live by 8 Nov 2099.",
+                    "Home, Gallery and Cart within ₹40,000.",
+                    "Home, Gallery and Cart pages.",
+                ]
+            }
+        )
+    )
+    result = coach(provider).check(REQUEST, "Which pages?", "Pages", {}, "a few")
+    assert result.suggestions == ["Home, Gallery and Cart pages."]
+
+
+def test_two_answers_that_disagree_are_named_and_can_be_changed(tmp_path):
+    with TestClient(create_app(Settings(database_path=tmp_path / "x.db"))) as client:
+        base, questions = session(client)
+        for label, text in (
+            ("Deadline", "Live by 14 March 2099."),
+            ("Pages", "Home and Contact, live by 8 Nov 2099."),
+        ):
+            saved = client.post(
+                f"{base}/questions/{questions[label]}/respond",
+                json={"action": "accept", "text": text},
+            )
+            assert saved.status_code == 200, saved.text
+        brief = client.post(f"{base}/brief/refine").json()
+        blocked = client.post(
+            f"{base}/brief/approve", json={"revision": brief["revision"]}
+        )
+        assert blocked.status_code == 409
+        detail = blocked.json()["detail"]
+        assert "your “Pages” answer says something different" in detail
+        assert "live by 8 Nov 2099" in detail
+
+        # Changing the clashing answer lets the brief be approved.
+        changed = client.post(
+            f"{base}/questions/{questions['Pages']}/respond",
+            json={"action": "edit", "text": "Home and Contact."},
+        )
+        assert changed.status_code == 200, changed.text
+        brief = client.post(f"{base}/brief/refine").json()
+        approved = client.post(
+            f"{base}/brief/approve", json={"revision": brief["revision"]}
+        )
+        assert approved.status_code == 200, approved.text

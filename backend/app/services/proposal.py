@@ -16,15 +16,18 @@ from app.schemas.domain import (
     Question,
     SourceType,
 )
+from app.schemas.estimate import EstimateView
 from app.schemas.proposal import (
     OpenDecision,
     ProposalCounts,
+    ProposalEstimate,
     ProposalPhase,
     ProposalStep,
     ProposalView,
     Requirement,
     VagueSpan,
 )
+from app.services.estimates import EstimateConflict, Estimates, money
 from app.services.plan import DONE_LABELS, Planner, phrase
 from app.services.storage import NotFoundError, Storage
 
@@ -63,6 +66,14 @@ class ProposalService:
             )
             approved = brief.approval_status == ApprovalStatus.APPROVED
             plan = Planner(self.storage).view(connection, brief) if approved else None
+            estimate = None
+            if approved:
+                try:
+                    estimate = Estimates(self.storage).build(connection, session_id)
+                except EstimateConflict:
+                    estimate = None
+            if estimate and not (estimate.included and estimate.estimated):
+                estimate = None
 
         request = detail.original_request.text
         spans = _vague_spans(request, analysis.items if analysis else [], items)
@@ -96,6 +107,9 @@ class ProposalService:
                     OpenDecision(label=field.label, question=question)
                 )
 
+        steps_by_number = {
+            step.number: step for step in (estimate.steps if estimate else [])
+        }
         phases: list[ProposalPhase] = []
         if plan is not None:
             number = 0
@@ -113,13 +127,16 @@ class ProposalService:
                         agreed=milestone.expected_output,
                         client_quote=milestone.client_quote
                         or milestone.expected_output,
+                        days=getattr(steps_by_number.get(number), "days", None),
+                        price=getattr(steps_by_number.get(number), "price", None),
                     )
                 )
 
         title = _title(brief.fields or [], items)
         status = "APPROVED" if approved else "DRAFT - not approved"
+        summary = _estimate(estimate)
         prompt = _final_prompt(
-            title, approved, requirements, open_decisions, done_when, phases
+            title, approved, requirements, open_decisions, done_when, phases, summary
         )
         return ProposalView(
             generated_on=today or date.today(),
@@ -131,6 +148,7 @@ class ProposalService:
             open_decisions=open_decisions,
             plan=phases,
             done_when=done_when,
+            estimate=summary,
             counts=ProposalCounts(
                 words_before=len(request.split()),
                 words_after=len(prompt.split()),
@@ -185,6 +203,26 @@ def _title(fields, items: dict[str, Item]) -> str:
     return "Project proposal"
 
 
+def _estimate(view: EstimateView | None) -> ProposalEstimate | None:
+    if view is None:
+        return None
+    return ProposalEstimate(
+        currency=view.currency,
+        day_rate=view.day_rate,
+        total_days=view.total_days,
+        total_price=view.total_price,
+        total_price_text=money(view.total_price, view.currency)
+        if view.total_price is not None
+        else None,
+        weeks=view.weeks,
+        estimated=view.estimated,
+        priceable=view.priceable,
+        budget_text=view.budget_text,
+        fits=view.fits,
+        over_by_text=money(view.over_by, view.currency) if view.over_by else None,
+    )
+
+
 def _final_prompt(
     title: str,
     approved: bool,
@@ -192,17 +230,17 @@ def _final_prompt(
     open_decisions: list[OpenDecision],
     done_when: list[str],
     phases: list[ProposalPhase],
+    estimate: ProposalEstimate | None = None,
 ) -> str:
     """Fill the fixed prompt template with verified values only."""
     subject = title.removeprefix("Project proposal: ").removeprefix("Project proposal")
     lines = [
-        f"Plan and deliver {'the ' + subject if subject else 'this project'} "
-        "for a client.",
+        f"Build {'the ' + subject if subject else 'this project'} described below.",
         "Use only the agreed requirements below. Ask about anything under "
-        "“Still to confirm” before committing to scope, cost or timing.",
+        "“Still to confirm” before deciding it yourself.",
     ]
     if not approved:
-        lines.append("Draft: the client has not approved this brief yet.")
+        lines.append("Draft: these requirements are not approved yet.")
     lines += ["", "Agreed requirements:"]
     lines += [f"- {r.label}: {r.value}" for r in requirements] or ["- None yet."]
     if open_decisions:
@@ -217,6 +255,12 @@ def _final_prompt(
         lines += ["", "Plan:"]
         for phase in phases:
             for step in phase.steps:
-                owner = " (client)" if step.owner == "client" else ""
-                lines.append(f"{step.number}. {step.title}{owner}")
+                owner = " (input needed)" if step.owner == "client" else ""
+                effort = f" — {step.days:g} days" if step.days else ""
+                lines.append(f"{step.number}. {step.title}{owner}{effort}")
+    if estimate:
+        total = f"{estimate.total_days:g} working days ({estimate.weeks})"
+        if estimate.total_price_text:
+            total += f", total {estimate.total_price_text}"
+        lines += ["", f"Estimated effort: {total} (freelancer's estimate)."]
     return "\n".join(lines)

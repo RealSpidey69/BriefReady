@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Studio from './Studio';
 
@@ -8,7 +8,10 @@ const request =
 type Call = { url: string; method: string; body: unknown };
 
 /** A small fake of the backend that follows the real request order. */
-function fakeServer() {
+function fakeServer({ busy = 0 } = {}) {
+  // busy: how many AI analyses refuse before one succeeds.
+  let refusals = busy;
+  let quick = false;
   const calls: Call[] = [];
   let questions = [
     {
@@ -25,6 +28,13 @@ function fakeServer() {
     },
   ];
   let approved = false;
+  let answered: {
+    id: string;
+    text: string;
+    label: string;
+    answer: string;
+    item_id: string;
+  }[] = [];
   const items = [
     {
       id: 'i1',
@@ -61,6 +71,15 @@ function fakeServer() {
         value: 'To be confirmed',
         quotation: null,
       },
+      // The budget becomes agreed once its question is answered.
+      ...answered
+        .filter((entry) => entry.item_id === 'i3')
+        .map((entry) => ({
+          item_id: 'i3',
+          label: 'Budget',
+          value: entry.answer,
+          quotation: entry.answer,
+        })),
     ],
   });
   const json = (body: unknown) => ({
@@ -78,13 +97,27 @@ function fakeServer() {
     });
     if (url === '/health') return json({ status: 'ok', database: 'ok' });
     if (url === '/sessions') return json({ session: { id: 's1' } });
-    if (url.endsWith('/analyse/review')) return json({ items });
+    if (url.includes('/analyse/review')) {
+      if (url.endsWith('?mode=quick')) {
+        quick = true;
+        return json({ items, mode: 'quick' });
+      }
+      if (refusals > 0) {
+        refusals -= 1;
+        return json({
+          items: [],
+          review_reasons: ['provider_busy'],
+          retry_after: 20,
+        });
+      }
+      return json({ items });
+    }
     if (url.endsWith('/workspace'))
       return json({
         capture: { original_request: { text: request } },
-        analysis: { items },
+        analysis: { items, mode: quick ? 'quick' : 'ai', provider: 'groq' },
         questions,
-        answered: [],
+        answered,
         submissions: [],
         brief: approved ? brief() : null,
         plan: null,
@@ -113,7 +146,24 @@ function fakeServer() {
       );
     }
     if (url.endsWith('/respond')) {
-      questions = questions.slice(1);
+      const { action, text } = JSON.parse(String(init?.body));
+      const id = url.split('/').at(-2) as string;
+      if (action === 'edit') {
+        answered = answered.map((entry) =>
+          entry.id === id ? { ...entry, answer: text } : entry,
+        );
+      } else {
+        const asked = questions.find((q) => q.id === id);
+        if (asked && action === 'accept')
+          answered.push({
+            id,
+            text: asked.text,
+            label: asked.item_id === 'i3' ? 'Budget' : 'Deadline',
+            answer: text,
+            item_id: asked.item_id,
+          });
+        questions = questions.filter((q) => q.id !== id);
+      }
       return json({ also_updated: [] });
     }
     if (url.endsWith('/brief/refine')) return json(brief());
@@ -234,8 +284,12 @@ describe('guided workspace', () => {
     expect(sessionStorage.getItem('briefready.activeSession')).toBe('s1');
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });
-    fireEvent.click(screen.getByRole('button', { name: 'Copy final prompt' }));
-    expect(await screen.findByText('Final prompt copied.')).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Copy AI-ready prompt' }),
+    );
+    expect(
+      await screen.findByText('AI-ready prompt copied.'),
+    ).toBeInTheDocument();
     expect(writeText).toHaveBeenCalledWith(
       'Plan and deliver the online store for a client.',
     );
@@ -294,6 +348,136 @@ describe('guided workspace', () => {
       action: 'accept',
       text: 'around 40k',
     });
+  });
+
+  it('changes a saved answer, checking it first', async () => {
+    const { fetcher, calls } = fakeServer();
+    vi.stubGlobal('fetch', fetcher);
+    render(<Studio />);
+    fireEvent.change(screen.getByLabelText('Your request'), {
+      target: { value: request },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Find what’s missing →' }),
+    );
+    await screen.findByText('QUESTION 1 OF 2');
+    fireEvent.change(screen.getByLabelText('Answer'), {
+      target: { value: 'Live by 20 October 2027.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save and next →' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Change' }));
+
+    const box = screen.getByLabelText('Deadline') as HTMLTextAreaElement;
+    expect(box.value).toBe('Live by 20 October 2027.');
+    // A vague change gets help and is not saved.
+    fireEvent.change(box, { target: { value: 'sometime' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save change' }));
+    expect(
+      await screen.findByText(/It doesn’t give a date/),
+    ).toBeInTheDocument();
+    expect(
+      calls.filter(
+        (c) => c.body && (c.body as { action?: string }).action === 'edit',
+      ),
+    ).toHaveLength(0);
+
+    fireEvent.change(box, { target: { value: 'Live by 1 November 2027.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save change' }));
+    await waitFor(() =>
+      expect(
+        screen.getByText(/Answered \(1\)/).closest('details'),
+      ).toHaveTextContent('Deadline: Live by 1 November 2027.'),
+    );
+    expect(
+      calls.find(
+        (c) => (c.body as { action?: string } | null)?.action === 'edit',
+      )?.body,
+    ).toEqual({
+      action: 'edit',
+      text: 'Live by 1 November 2027.',
+    });
+  });
+
+  it('changes an answer from the approve screen', async () => {
+    const { fetcher, calls } = fakeServer();
+    vi.stubGlobal('fetch', fetcher);
+    render(<Studio />);
+    fireEvent.change(screen.getByLabelText('Your request'), {
+      target: { value: request },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Find what’s missing →' }),
+    );
+    await screen.findByText('QUESTION 1 OF 2');
+    fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
+    await screen.findByRole('heading', {
+      name: 'What budget should we work within?',
+    });
+    fireEvent.change(screen.getByLabelText('Answer'), {
+      target: { value: 'Budget is 40000 rupees.' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save and next →' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Continue to approve →' }),
+    );
+    // Request wording keeps "Edit"; an answer gets "Change answer".
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Change answer' }),
+    );
+    const box = screen.getByLabelText('Budget') as HTMLInputElement;
+    expect(box.value).toBe('Budget is 40000 rupees.');
+    fireEvent.change(box, { target: { value: 'Budget is 45000 rupees.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(screen.getByText(/Budget is 45000 rupees/)).toBeInTheDocument(),
+    );
+    expect(
+      calls.find(
+        (c) => (c.body as { action?: string } | null)?.action === 'edit',
+      )?.body,
+    ).toEqual({ action: 'edit', text: 'Budget is 45000 rupees.' });
+    // The brief wording was not edited instead.
+    expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+  });
+
+  it('explains a busy AI and offers a retry or a quick check', async () => {
+    const { fetcher, calls } = fakeServer({ busy: 2 });
+    vi.stubGlobal('fetch', fetcher);
+    render(<Studio />);
+    fireEvent.change(screen.getByLabelText('Your request'), {
+      target: { value: request },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Find what’s missing →' }),
+    );
+    expect(
+      await screen.findByText(/The AI is busy right now/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Try again in about 20 seconds/),
+    ).toBeInTheDocument();
+
+    // Trying again reuses the same request rather than creating another.
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() =>
+      expect(
+        calls.filter((c) => c.url.includes('/analyse/review')),
+      ).toHaveLength(2),
+    );
+    expect(calls.filter((c) => c.url === '/sessions')).toHaveLength(1);
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Continue with quick check' }),
+    );
+    expect(
+      await screen.findByText(/Done with a quick check \(no AI\)/),
+    ).toBeInTheDocument();
+    expect(
+      calls.some((c) => c.url === '/sessions/s1/analyse/review?mode=quick'),
+    ).toBe(true);
+    expect(
+      screen.getByRole('button', { name: 'Re-run with AI' }),
+    ).toBeInTheDocument();
   });
 
   it('starts with the example when opened from Try the example', () => {

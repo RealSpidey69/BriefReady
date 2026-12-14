@@ -1,5 +1,5 @@
 import { apiFetch } from '../api';
-import { useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { savedSession, saveSession } from '../session';
 import ActivityTimeline from './ActivityTimeline';
@@ -8,6 +8,7 @@ import AnswererChoice from './AnswererChoice';
 import BrowserVoiceCapture from './BrowserVoiceCapture';
 import HighlightedRequest from './HighlightedRequest';
 import PlanEditor, { type Plan } from './PlanEditor';
+import PriceTimeline from './PriceTimeline';
 import ProposalDocument from './ProposalDocument';
 import VoiceCapture from './VoiceCapture';
 import { savedAnswerer, type Answerer } from './answerer';
@@ -24,7 +25,13 @@ type Item = {
   source_type?: string;
 };
 type Question = { id: string; text: string; item_id: string; status: string };
-type Answered = { id: string; text: string; label: string; answer: string };
+type Answered = {
+  id: string;
+  text: string;
+  label: string;
+  answer: string;
+  item_id?: string;
+};
 type Submission = {
   question_id: string;
   source_id: string;
@@ -44,7 +51,11 @@ type Brief = {
 };
 type Snapshot = {
   capture: { original_request: { text: string } };
-  analysis: { items: Item[] } | null;
+  analysis: {
+    items: Item[];
+    provider?: string;
+    mode?: 'ai' | 'quick';
+  } | null;
   questions: Question[] | null;
   answered?: Answered[];
   submissions?: Submission[];
@@ -109,6 +120,13 @@ export default function Studio({
   const [translationChecked, setTranslationChecked] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(false);
   const [answerer, setAnswerer] = useState<Answerer | null>(null);
+  // When the AI is busy: the request waiting to be analysed and how long to wait.
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const [aiBusy, setAiBusy] = useState<{
+    until: number | null;
+    limited: boolean;
+  } | null>(null);
+  const [mainProvider, setMainProvider] = useState('');
 
   const refresh = useCallback(async (id: string, move = false) => {
     const next = await call<Snapshot>(`/sessions/${id}/workspace`);
@@ -126,6 +144,11 @@ export default function Studio({
         setVoiceEnabled(
           response.headers.get('X-BriefReady-Voice') === 'enabled',
         );
+        setMainProvider(
+          (response.headers.get('X-BriefReady-Analysis-Provider') ?? '').split(
+            '+',
+          )[0],
+        );
       })
       .catch(() => undefined);
     const id = savedSession();
@@ -140,7 +163,8 @@ export default function Studio({
   }, [refresh]);
 
   useEffect(() => {
-    setAnswerer(sessionId ? savedAnswerer(sessionId) : null);
+    // Most people answer their own questions; asking a client is one click.
+    setAnswerer(sessionId ? (savedAnswerer(sessionId) ?? 'self') : null);
   }, [sessionId]);
 
   // While waiting on a client, check for their answers every 20 seconds.
@@ -169,42 +193,81 @@ export default function Studio({
     }
   }
 
-  async function analyse() {
-    await run('Reading your request…', async () => {
-      const created = await call<{
-        session: { id: string };
-      }>('/sessions', {
-        method: 'POST',
-        body: JSON.stringify({
-          original_request: text,
-          ...(translation.trim()
-            ? {
-                translation: {
-                  text: translation,
-                  verified: translationChecked,
-                },
-              }
-            : {}),
-        }),
-      });
-      const id = created.session.id;
-      const health = await apiFetch('/health').catch(() => null);
-      const research =
-        health?.headers.get('X-BriefReady-Research') === 'enabled';
-      await call(`/sessions/${id}/analyse/review`, { method: 'POST' });
-      if (research) {
-        // Research can add decisions the analysis missed; they become questions.
-        await call(`/sessions/${id}/research`, { method: 'POST' }).catch(
-          () => undefined,
-        );
-        await call(`/sessions/${id}/questions/generate`, {
-          method: 'POST',
-        }).catch(() => undefined);
-      }
-      saveSession(id);
-      setSessionId(id);
-      await refresh(id, true);
+  async function analyse(mode: 'ai' | 'quick' = 'ai', existing?: string) {
+    await run(
+      mode === 'quick' ? 'Running a quick check…' : 'Reading your request…',
+      () => analyseNow(mode, existing),
+    );
+  }
+
+  async function createSession() {
+    const created = await call<{ session: { id: string } }>('/sessions', {
+      method: 'POST',
+      body: JSON.stringify({
+        original_request: text,
+        ...(translation.trim()
+          ? { translation: { text: translation, verified: translationChecked } }
+          : {}),
+      }),
     });
+    return created.session.id;
+  }
+
+  async function analyseNow(mode: 'ai' | 'quick', existing?: string) {
+    const id = existing ?? (await createSession());
+    const health = await apiFetch('/health').catch(() => null);
+    const research =
+      mode === 'ai' &&
+      health?.headers.get('X-BriefReady-Research') === 'enabled';
+    const review = await call<{
+      items?: unknown[];
+      review_reasons?: string[];
+      retry_after?: number | null;
+    }>(
+      `/sessions/${id}/analyse/review${mode === 'quick' ? '?mode=quick' : ''}`,
+      {
+        method: 'POST',
+      },
+    );
+    const reasons = review.review_reasons ?? [];
+    if (
+      !review.items?.length &&
+      (reasons.includes('provider_busy') ||
+        reasons.includes('provider_unavailable'))
+    ) {
+      // Keep the request; the person chooses to try again or carry on.
+      setPendingId(id);
+      setAiBusy({
+        until: review.retry_after
+          ? Date.now() + review.retry_after * 1000
+          : null,
+        limited: reasons.includes('provider_busy'),
+      });
+      return;
+    }
+    setPendingId(null);
+    setAiBusy(null);
+    if (research) {
+      // Research can add decisions the analysis missed; they become questions.
+      await call(`/sessions/${id}/research`, { method: 'POST' }).catch(
+        () => undefined,
+      );
+      await call(`/sessions/${id}/questions/generate`, {
+        method: 'POST',
+      }).catch(() => undefined);
+    }
+    saveSession(id);
+    setSessionId(id);
+    await refresh(id, true);
+  }
+
+  async function rerunWithAi() {
+    // A quick check is replaced by analysing the same words afresh.
+    saveSession(null);
+    setSessionId(null);
+    setSnapshot(null);
+    setScreen(1);
+    await analyse('ai');
   }
 
   function startOver() {
@@ -216,6 +279,8 @@ export default function Studio({
     setTranslationChecked(false);
     setError('');
     setNotice('');
+    setPendingId(null);
+    setAiBusy(null);
     setScreen(1);
   }
 
@@ -267,12 +332,26 @@ export default function Studio({
           </ol>
         </nav>
         <div className="studio-card">
+          {screen === 2 && snapshot?.analysis && (
+            <AnalysisNote
+              analysis={snapshot.analysis}
+              mainProvider={mainProvider}
+              canRerun={!(snapshot.answered ?? []).length}
+              busy={!!busy}
+              onRerun={() => void rerunWithAi()}
+            />
+          )}
           {loading ? (
             <p role="status">Loading your request…</p>
           ) : screen === 1 ? (
             <Describe
               text={text}
-              setText={setText}
+              setText={(value) => {
+                setText(value);
+                // A changed request is a new request, not a retry.
+                setPendingId(null);
+                setAiBusy(null);
+              }}
               locked={analysed}
               translation={translation}
               setTranslation={setTranslation}
@@ -280,9 +359,21 @@ export default function Studio({
               setTranslationChecked={setTranslationChecked}
               voiceEnabled={voiceEnabled}
               busy={busy}
-              onAnalyse={() => void analyse()}
+              onAnalyse={() => void analyse('ai', pendingId ?? undefined)}
               onContinue={() => setScreen(suggestedScreen(snapshot))}
               onStartOver={startOver}
+              notice={
+                aiBusy && !busy ? (
+                  <AiBusy
+                    until={aiBusy.until}
+                    limited={aiBusy.limited}
+                    onRetry={() => void analyse('ai', pendingId ?? undefined)}
+                    onQuick={() =>
+                      void analyse('quick', pendingId ?? undefined)
+                    }
+                  />
+                ) : null
+              }
             />
           ) : screen === 2 && snapshot && sessionId ? (
             <Clarify
@@ -301,6 +392,7 @@ export default function Studio({
             <Approve
               sessionId={sessionId}
               snapshot={snapshot}
+              forClient={answerer === 'client'}
               busy={busy}
               run={run}
               refresh={() => refresh(sessionId)}
@@ -332,6 +424,97 @@ export default function Studio({
   );
 }
 
+const PROVIDER_NAMES: Record<string, string> = {
+  gemini: 'Gemini',
+  groq: 'Groq',
+  openai: 'OpenAI',
+  claude: 'Claude',
+};
+
+/** The AI refused (usually a free usage limit): wait and retry, or carry on. */
+function AiBusy({
+  until,
+  limited,
+  onRetry,
+  onQuick,
+}: {
+  until: number | null;
+  limited: boolean;
+  onRetry: () => void;
+  onQuick: () => void;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!until) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [until]);
+  const seconds = until ? Math.max(0, Math.ceil((until - now) / 1000)) : null;
+  return (
+    <div className="ai-busy" role="alert">
+      <p>
+        <strong>⚠ The AI is busy right now.</strong>{' '}
+        {limited
+          ? 'The free usage limit was reached. '
+          : 'It isn’t responding at the moment. '}
+        {seconds
+          ? `Try again in about ${seconds} seconds, or continue now.`
+          : seconds === 0
+            ? 'You can try again now, or continue now.'
+            : 'Try again in a minute, or continue now.'}
+      </p>
+      <div className="studio-row">
+        <button type="button" className="button" onClick={onRetry}>
+          Try again
+        </button>
+        <button type="button" className="button ghost" onClick={onQuick}>
+          Continue with quick check
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Says when the analysis came from a quick check or the backup AI. */
+function AnalysisNote({
+  analysis,
+  mainProvider,
+  canRerun,
+  busy,
+  onRerun,
+}: {
+  analysis: NonNullable<Snapshot['analysis']>;
+  mainProvider: string;
+  canRerun: boolean;
+  busy: boolean;
+  onRerun: () => void;
+}) {
+  if (analysis.mode === 'quick')
+    return (
+      <p className="analysis-note">
+        Done with a quick check (no AI).{' '}
+        {canRerun && (
+          <button
+            type="button"
+            className="text-button"
+            disabled={busy}
+            onClick={onRerun}
+          >
+            Re-run with AI
+          </button>
+        )}
+      </p>
+    );
+  const used = analysis.provider ?? '';
+  if (mainProvider && used && used !== mainProvider && used !== 'mock')
+    return (
+      <p className="analysis-note">
+        Answered by the backup AI ({PROVIDER_NAMES[used] ?? used}).
+      </p>
+    );
+  return null;
+}
+
 type Run = <T>(
   label: string,
   action: () => Promise<T>,
@@ -350,6 +533,7 @@ function Describe({
   onAnalyse,
   onContinue,
   onStartOver,
+  notice,
 }: {
   text: string;
   setText: (value: string) => void;
@@ -363,6 +547,8 @@ function Describe({
   onAnalyse: () => void;
   onContinue: () => void;
   onStartOver: () => void;
+  // Shown right under the main button, for example when the AI is busy.
+  notice?: ReactNode;
 }) {
   const Dictation = voiceEnabled ? VoiceCapture : BrowserVoiceCapture;
   if (locked)
@@ -389,8 +575,8 @@ function Describe({
     <>
       <h1>What do you want built?</h1>
       <p className="studio-sub">
-        Paste the request in your own words, or your client’s. We’ll find what’s
-        clear and what’s missing.
+        Describe your idea in your own words. Got it from a client? Paste their
+        message. We’ll find what’s clear and what’s missing.
       </p>
       <label className="sr-only" htmlFor="request">
         Your request
@@ -425,6 +611,7 @@ function Describe({
           Find what’s missing →
         </button>
       </div>
+      {notice}
       <div className="studio-extras">
         <Dictation disabled={!!busy} onUse={(original) => setText(original)} />
         <details className="capture-option">
@@ -693,14 +880,18 @@ function Clarify({
       ) : null}
       {notice && <p role="status">{notice}</p>}
       {!!answered.length && (
-        <details className="studio-answered">
+        <details className="studio-answered" open={!open.length}>
           <summary>Answered ({answered.length})</summary>
           <ul>
             {answered.map((entry) => (
-              <li key={entry.id} dir="auto">
-                <span className="studio-muted">{entry.label}:</span>{' '}
-                {entry.answer}
-              </li>
+              <AnsweredItem
+                key={entry.id}
+                sessionId={sessionId}
+                entry={entry}
+                busy={busy}
+                run={run}
+                refresh={refresh}
+              />
             ))}
           </ul>
         </details>
@@ -721,9 +912,122 @@ function Clarify({
   );
 }
 
+/** A saved answer that can be changed; a change must still be specific. */
+function AnsweredItem({
+  sessionId,
+  entry,
+  busy,
+  run,
+  refresh,
+}: {
+  sessionId: string;
+  entry: Answered;
+  busy: string;
+  run: Run;
+  refresh: () => Promise<Snapshot>;
+}) {
+  const [text, setText] = useState<string | null>(null);
+  const [help, setHelp] = useState<AnswerCheck | null>(null);
+  const [suggested, setSuggested] = useState(false);
+  const base = `/sessions/${sessionId}/questions/${entry.id}`;
+
+  async function change() {
+    if (text === null) return;
+    await run('Checking your answer…', async () => {
+      const check = await call<AnswerCheck>(`${base}/check`, {
+        method: 'POST',
+        body: JSON.stringify({ text }),
+      });
+      if (!check.specific) {
+        setHelp(check);
+        return;
+      }
+      await call(`${base}/respond`, {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'edit',
+          text,
+          ...(suggested ? { suggested: true } : {}),
+        }),
+      });
+      setText(null);
+      setHelp(null);
+      await refresh();
+    });
+  }
+
+  if (text === null)
+    return (
+      <li dir="auto">
+        <span className="studio-muted">{entry.label}:</span> {entry.answer}{' '}
+        <button
+          type="button"
+          className="text-button"
+          disabled={!!busy}
+          onClick={() => {
+            setText(entry.answer);
+            setSuggested(false);
+          }}
+        >
+          Change
+        </button>
+      </li>
+    );
+  return (
+    <li className="studio-change">
+      <label htmlFor={`change-${entry.id}`}>{entry.label}</label>
+      <textarea
+        id={`change-${entry.id}`}
+        dir="auto"
+        rows={2}
+        maxLength={2000}
+        value={text}
+        disabled={!!busy}
+        onChange={(event) => {
+          setText(event.target.value);
+          setHelp(null);
+        }}
+      />
+      {help && (
+        <AnswerHelp
+          check={help}
+          disabled={!!busy}
+          note="A changed answer must be specific, so the earlier one stays until then."
+          onPick={(value) => {
+            setText(value);
+            setSuggested(true);
+            setHelp(null);
+          }}
+        />
+      )}
+      <div className="studio-links">
+        <button
+          type="button"
+          className="button small"
+          disabled={!!busy || !text.trim()}
+          onClick={() => void change()}
+        >
+          Save change
+        </button>
+        <button
+          type="button"
+          className="text-button"
+          onClick={() => {
+            setText(null);
+            setHelp(null);
+          }}
+        >
+          Cancel
+        </button>
+      </div>
+    </li>
+  );
+}
+
 function Approve({
   sessionId,
   snapshot,
+  forClient,
   busy,
   run,
   refresh,
@@ -732,6 +1036,7 @@ function Approve({
 }: {
   sessionId: string;
   snapshot: Snapshot;
+  forClient: boolean;
   busy: string;
   run: Run;
   refresh: () => Promise<Snapshot>;
@@ -742,6 +1047,12 @@ function Approve({
   const [preview, setPreview] = useState<PreviewStep[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const [help, setHelp] = useState<AnswerCheck | null>(null);
+  // Fields that came from an answer are changed by changing the answer itself,
+  // so the evidence check sees the new words.
+  const answerFor = new Map(
+    (snapshot.answered ?? []).map((entry) => [entry.item_id, entry]),
+  );
   const sources = new Map(
     (snapshot.analysis?.items ?? []).map((item) => [item.id, item.source_type]),
   );
@@ -769,6 +1080,29 @@ function Approve({
 
   async function saveEdit(field: Field) {
     if (!brief) return;
+    const answer = answerFor.get(field.item_id);
+    if (answer) {
+      await run('Checking your answer…', async () => {
+        const base = `/sessions/${sessionId}/questions/${answer.id}`;
+        const check = await call<AnswerCheck>(`${base}/check`, {
+          method: 'POST',
+          body: JSON.stringify({ text: draft }),
+        });
+        if (!check.specific) {
+          setHelp(check);
+          return;
+        }
+        await call(`${base}/respond`, {
+          method: 'POST',
+          body: JSON.stringify({ action: 'edit', text: draft }),
+        });
+        await refresh();
+        await load();
+        setEditing(null);
+        setHelp(null);
+      });
+      return;
+    }
     await run('Saving…', async () => {
       const next = await call<Brief>(`/sessions/${sessionId}/brief`, {
         method: 'PATCH',
@@ -817,7 +1151,10 @@ function Approve({
                     dir="auto"
                     value={draft}
                     disabled={!!busy}
-                    onChange={(event) => setDraft(event.target.value)}
+                    onChange={(event) => {
+                      setDraft(event.target.value);
+                      setHelp(null);
+                    }}
                   />
                   <button
                     type="button"
@@ -830,10 +1167,26 @@ function Approve({
                   <button
                     type="button"
                     className="text-button"
-                    onClick={() => setEditing(null)}
+                    onClick={() => {
+                      setEditing(null);
+                      setHelp(null);
+                    }}
                   >
                     Cancel
                   </button>
+                  {help && (
+                    <div className="studio-edit-help">
+                      <AnswerHelp
+                        check={help}
+                        disabled={!!busy}
+                        note="A changed answer must be specific, so the earlier one stays until then."
+                        onPick={(value) => {
+                          setDraft(value);
+                          setHelp(null);
+                        }}
+                      />
+                    </div>
+                  )}
                 </div>
               ) : (
                 <>
@@ -850,10 +1203,13 @@ function Approve({
                     disabled={!!busy}
                     onClick={() => {
                       setEditing(field.item_id);
-                      setDraft(field.value);
+                      setHelp(null);
+                      setDraft(
+                        answerFor.get(field.item_id)?.answer ?? field.value,
+                      );
                     }}
                   >
-                    Edit
+                    {answerFor.has(field.item_id) ? 'Change answer' : 'Edit'}
                   </button>
                 </>
               )}
@@ -884,7 +1240,9 @@ function Approve({
               <li key={index}>
                 {step.title}
                 {step.owner === 'client' && (
-                  <small className="studio-muted"> (client)</small>
+                  <small className="studio-muted">
+                    {forClient ? ' (client’s part)' : ' (your part)'}
+                  </small>
                 )}
               </li>
             ))}
@@ -951,7 +1309,7 @@ function Use({
     setFallback('');
     try {
       await navigator.clipboard.writeText(proposal.final_prompt);
-      setStatus('Final prompt copied.');
+      setStatus('AI-ready prompt copied.');
     } catch {
       setFallback(proposal.final_prompt);
     }
@@ -981,19 +1339,19 @@ function Use({
       </p>
       <div className="studio-actions">
         <button type="button" className="button" onClick={() => void copy()}>
-          Copy final prompt
-        </button>
-        <button type="button" className="button ghost" onClick={download}>
-          Download PDF proposal
+          Copy AI-ready prompt
         </button>
         <button type="button" className="button ghost" onClick={onStartOver}>
           Start a new request
         </button>
       </div>
+      <p className="studio-muted">
+        Paste it into Cursor, Claude, Lovable or any AI builder.
+      </p>
       {status && <p role="status">{status}</p>}
       {fallback && (
         <textarea
-          aria-label="Final prompt to copy"
+          aria-label="AI-ready prompt to copy"
           readOnly
           rows={8}
           value={fallback}
@@ -1021,9 +1379,22 @@ function Use({
           </ul>
         </section>
       </div>
+      <section className="studio-client" aria-labelledby="client-work">
+        <h2 id="client-work">Working for a client?</h2>
+        <p className="studio-muted">
+          Turn the same brief into a proposal you can send them.
+        </p>
+        <button type="button" className="button ghost" onClick={download}>
+          Download PDF proposal
+        </button>
+        <PriceTimeline
+          sessionId={sessionId}
+          onSaved={() => setPlanVersion((value) => value + 1)}
+        />
+      </section>
       <details className="studio-details">
         <summary>Details for reviewers</summary>
-        <h3>Final prompt as text</h3>
+        <h3>AI-ready prompt as text</h3>
         <pre dir="auto">{proposal.final_prompt}</pre>
         <h3>Edit plan steps</h3>
         <PlanEditor

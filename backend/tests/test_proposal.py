@@ -51,8 +51,8 @@ def test_draft_proposal_compares_initial_and_final_prompt(tmp_path):
         open_labels = {d["label"] for d in view["open_decisions"]}
         assert {"Budget", "Deadline", "Pages"} <= open_labels
         prompt = view["final_prompt"]
-        assert prompt.startswith("Plan and deliver the online store for a client.")
-        assert "Draft: the client has not approved this brief yet." in prompt
+        assert prompt.startswith("Build the online store described below.")
+        assert "Draft: these requirements are not approved yet." in prompt
         for requirement in view["requirements"]:
             assert f"- {requirement['label']}: {requirement['value']}" in prompt
         assert view["plan"] == []
