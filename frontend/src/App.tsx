@@ -69,26 +69,12 @@ export default function App() {
         )}
       </header>
       <main>
-        <section className="hero blueprint" id="top">
-          <span className="registration" aria-hidden="true">
-            +
-          </span>
+        <section className="hero" id="top">
           <div className="wrap hero-grid">
             <div className="hero-copy">
-              <p className="eyebrow">
-                <span className="tag">EARLY BUILD</span> A clearer starting
-                point.
-              </p>
-              <h1>
-                <span>Good work.</span>
-                <span>Starts with</span>
-                <span>
-                  clear scope<span className="muted-dot">.</span>
-                </span>
-              </h1>
+              <h1>Clear scope starts here.</h1>
               <p className="lede">
-                Turn a rough idea into an AI-ready prompt. Every detail checked,
-                nothing made up.
+                Turn a rough idea into a project brief and an AI-ready prompt.
               </p>
               <p className="fine">
                 Working for a client? Send them the questions and get a proposal
@@ -102,35 +88,16 @@ export default function App() {
                   Try the example <Arrow />
                 </a>
               </div>
-              <p className="fine">
-                Your words are the source. Your judgment is the authority.
-              </p>
             </div>
             <figure className="example-figure">
               <figcaption className="mono figure-label">
-                FIG. 01 / FROM VAGUE TO VISIBLE
+                Example request and findings
               </figcaption>
               <div className="example-sheet">
-                <div className="sheet-bar">
-                  <span className="mono">REQUEST / 001</span>
-                  <span className="tag">ILLUSTRATIVE EXAMPLE</span>
-                </div>
                 <blockquote>
                   “Build a <span className="underlined">modern</span> website{' '}
                   <span className="underlined">quickly</span>.”
                 </blockquote>
-                <div className="sample-counts">
-                  {[
-                    ['01', 'Confirmed'],
-                    ['02', 'Unclear'],
-                    ['03', 'Missing'],
-                  ].map(([n, label]) => (
-                    <div key={n}>
-                      <strong>{n}</strong>
-                      <span>{label}</span>
-                    </div>
-                  ))}
-                </div>
                 {[
                   ['✓', 'Website', '“website”', 'Confirmed'],
                   ['?', 'Visual style', '“modern”', 'Unclear'],
@@ -149,29 +116,8 @@ export default function App() {
                     </span>
                   </div>
                 ))}
-                <div className="sheet-bottom mono">
-                  <span>PROPOSALS, NOT COMMITMENTS</span>
-                  <Arrow />
-                </div>
               </div>
-              <p className="figure-note mono">
-                EXACT WORDS. VISIBLE GAPS. HUMAN DECISIONS.
-              </p>
             </figure>
-          </div>
-          <div className="wrap">
-            <div className="principles">
-              {[
-                ['01', 'Capture the original'],
-                ['02', 'Check the evidence'],
-                ['03', 'Keep decisions human'],
-              ].map(([n, title]) => (
-                <div key={n}>
-                  <span className="mono">{n} /</span>
-                  <span>{title}</span>
-                </div>
-              ))}
-            </div>
           </div>
         </section>
         <section className="method wrap" id="method">
