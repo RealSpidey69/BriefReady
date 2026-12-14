@@ -24,4 +24,8 @@ def offline_providers(monkeypatch):
         raise AssertionError("Real HTTP requests are forbidden in tests")
 
     monkeypatch.setattr(httpx.HTTPTransport, "handle_request", deny_network)
+    # Retries after a busy provider reply must not slow the tests down.
+    from app.llm.providers import HTTPProvider
+
+    monkeypatch.setattr(HTTPProvider, "sleep", staticmethod(lambda seconds: None))
     monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", deny_network)
