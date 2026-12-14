@@ -187,3 +187,10 @@
 - The main story is one person with a rough idea who gets an AI-ready prompt; client work (a client answer link, a PDF proposal, a price) is the second use of the same brief.
 - So the default wording speaks to the person themselves: “I’ll answer” is chosen by default, plan input steps read “(your part)”, and the main action is **Copy AI-ready prompt**. Client wording appears only where it is client work: after choosing **Ask my client**, on the client’s answer page, under **Working for a client?** and in the PDF proposal.
 - The copied prompt is written for an AI builder (“Build the online store described below.”) rather than addressed to a client.
+
+## When the AI is busy
+
+- Provider errors say why: `rate_limited` (HTTP 429, with the provider’s `Retry-After` wait), `unavailable` (other HTTP errors, timeouts, network) or `invalid` (unusable output). Messages stay sanitized.
+- An optional backup provider (`LLM_FALLBACK_PROVIDER`, for example Gemini behind Groq) answers when the main one refuses. A rate-limited provider rests for its wait so later requests go straight to the backup. The analysis records the provider that actually answered.
+- If every provider refuses, nothing is saved and the person chooses: **Try again**, or **Continue with quick check** (the built-in checks). The quick check is never applied silently and is labelled on the next screen, because a weaker analysis presented as AI would mislead.
+- “Re-run with AI” analyses the same words as a new request instead of replacing a saved analysis, which keeps the stored snapshot append-only.

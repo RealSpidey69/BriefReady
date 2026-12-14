@@ -20,6 +20,12 @@ class Settings(BaseSettings):
     gemini_api_key: SecretStr = SecretStr("")
     groq_api_key: SecretStr = SecretStr("")
     llm_model: str | None = None
+    # A backup provider used when the main one refuses (for example Groq's free
+    # limit). Needs its own key; "none" turns the backup off.
+    llm_fallback_provider: Literal["none", "openai", "claude", "gemini", "groq"] = (
+        "none"
+    )
+    llm_fallback_model: str | None = None
     llm_timeout_seconds: float = Field(default=30, gt=0, le=120)
     analysis_max_chars: int = Field(default=20_000, ge=1, le=100_000)
     evidence_threshold: float = Field(default=0.90, gt=0, le=1, allow_inf_nan=False)

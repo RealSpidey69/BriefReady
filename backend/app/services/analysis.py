@@ -3,6 +3,7 @@ import re
 from pydantic import ValidationError
 
 from app.evidence.quote_check import quote_check
+from app.llm.mock import MockProvider
 from app.llm.prompting import prompts
 from app.llm.providers import Provider, ProviderError
 from app.schemas.analysis import AnalysisProposal, AnalysisResult
@@ -46,7 +47,13 @@ class Analyzer:
         self.provider = provider
         self.max_chars = max_chars
 
-    def analyse(self, session_id: str) -> AnalysisResult:
+    def analyse(self, session_id: str, *, quick: bool = False) -> AnalysisResult:
+        """Analyse the request with the AI, or with the built-in checks.
+
+        quick runs the built-in checks, used when the person chooses to carry
+        on while the AI is busy. A provider failure is reported but not kept,
+        so trying again reaches the AI again.
+        """
         detail = self.storage.get_session(session_id)
         source = detail.original_request
         if not source.text.strip() or len(source.text) > self.max_chars:
@@ -60,18 +67,25 @@ class Analyzer:
         cached = self.storage.get_analysis(session_id)
         if cached is not None:
             return cached
+        provider = MockProvider() if quick else self.provider
         proposal = None
         reason = "model_schema_invalid"
+        retry_after = None
         for attempt in (1, 2):
             system, user = prompts(source.text, retry=attempt == 2, translation=context)
             try:
-                raw = self.provider.complete(system, user)
+                raw = provider.complete(system, user)
                 if not isinstance(raw, str) or len(raw) > 200_000:
                     raise ValueError("Invalid response size or type")
                 proposal = AnalysisProposal.model_validate_json(raw)
                 break
-            except ProviderError:
-                reason = "provider_unavailable"
+            except ProviderError as error:
+                reason = (
+                    "provider_busy"
+                    if error.kind == "rate_limited"
+                    else "provider_unavailable"
+                )
+                retry_after = error.retry_after
                 break
             except (ValidationError, ValueError):
                 # Exactly one retry for malformed JSON/schema, without reflecting
@@ -80,10 +94,12 @@ class Analyzer:
         if proposal is None:
             result = AnalysisResult(
                 session_id=session_id,
-                provider=self.provider.name,
+                provider=provider.name,
                 status="needs_review",
                 attempts=attempt,
                 review_reasons=[reason],
+                mode="quick" if quick else "ai",
+                retry_after=retry_after,
             )
             return self.storage.save_analysis(result)
 
@@ -136,7 +152,9 @@ class Analyzer:
         needs_review = any(item.needs_review for item in items)
         result = AnalysisResult(
             session_id=session_id,
-            provider=self.provider.name,
+            # The provider that answered: the backup when the main one refused.
+            provider=getattr(provider, "last_used", None) or provider.name,
+            mode="quick" if quick else "ai",
             attempts=attempt,
             status="needs_review" if needs_review else "completed",
             items=items,

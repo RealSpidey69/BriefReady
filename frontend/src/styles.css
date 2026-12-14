@@ -2355,3 +2355,24 @@ mark.vague.resolved::after {
 .studio-client > .button {
   margin: 8px 0 4px;
 }
+
+/* The AI was busy: retry or continue with a quick check. */
+.ai-busy {
+  margin-top: 16px;
+  padding: 14px 16px;
+  background: #faeeda;
+  border-left: 3px solid #b5730f;
+  color: #412402;
+}
+
+.ai-busy p {
+  margin: 0 0 6px;
+}
+
+.analysis-note {
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  background: var(--canvas);
+  font-size: 0.875rem;
+  color: var(--muted);
+}

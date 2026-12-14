@@ -417,17 +417,22 @@ def session_router(
         return storage.create_session(request)
 
     @router.post("/{session_id}/analyse", response_model=AnalysisResult)
-    def analyse(session_id: str):
+    def analyse(session_id: str, mode: Literal["ai", "quick"] = "ai"):
         try:
-            return analyzer.analyse(session_id)
+            return analyzer.analyse(session_id, quick=mode == "quick")
         except NotFoundError as error:
             raise HTTPException(status_code=404, detail="Session not found") from error
         except AnalysisInputError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
 
     @router.post("/{session_id}/analyse/review", response_model=ReviewResult)
-    def analyse_review(session_id: str):
-        analysis = analyse(session_id)
+    def analyse_review(session_id: str, mode: Literal["ai", "quick"] = "ai"):
+        """Analyse, then build questions and the draft brief.
+
+        mode=quick runs the built-in checks when the AI is busy and the person
+        chooses to continue.
+        """
+        analysis = analyse(session_id, mode)
         if not analysis.items:
             return ReviewResult(**analysis.model_dump())
         try:

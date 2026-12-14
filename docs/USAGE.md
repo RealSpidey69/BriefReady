@@ -298,6 +298,8 @@ Default `LLM_PROVIDER=mock` makes no external calls. It uses offline demo rules 
 | `OPENAI_API_KEY` | Required for OpenAI (paid); missing key selects mock |
 | `ANTHROPIC_API_KEY` | Required for Claude (paid); missing key selects mock |
 | `LLM_MODEL` | Optional override. Defaults: `gemini-2.5-flash`, `openai/gpt-oss-120b` (Groq), `gpt-4o-mini`, `claude-sonnet-4-20250514`. Model names and free-tier limits change, so check the provider's current list if a default stops working |
+| `LLM_FALLBACK_PROVIDER` | Optional backup (`gemini`, `groq`, `openai`, `claude` or `none`) used when the main provider refuses or fails. It needs its own key; without one there is no backup |
+| `LLM_FALLBACK_MODEL` | Optional model for the backup; defaults as for `LLM_MODEL` |
 | `LLM_TIMEOUT_SECONDS` | Per-request timeout, default 30 seconds |
 | `ANALYSIS_MAX_CHARS` | Capture/analysis input limit, default 20,000 characters |
 
@@ -308,7 +310,18 @@ LLM_PROVIDER=gemini
 GEMINI_API_KEY=your-key-from-google-ai-studio
 ```
 
-Gemini and Groq are called through their OpenAI-compatible chat endpoints with JSON mode. Free tiers have per-minute and per-day request limits; when a limit is hit, analysis returns `provider_unavailable` and can be retried. Check each provider's free-tier terms for how request data is used, and use synthetic or non-sensitive client text in demos.
+Groq with a Gemini backup:
+
+```dotenv
+LLM_PROVIDER=groq
+GROQ_API_KEY=your-groq-key
+LLM_FALLBACK_PROVIDER=gemini
+GEMINI_API_KEY=your-key-from-google-ai-studio
+```
+
+Gemini and Groq are called through their OpenAI-compatible chat endpoints with JSON mode. Free tiers have per-minute and per-day request limits. When the main provider refuses (HTTP 429) or fails, the backup answers instead, and a provider that hit its limit is skipped until its wait (the `Retry-After` hint, or 60 seconds) is over. The analysis records which provider answered, and the Clarify screen says “Answered by the backup AI (Gemini)” when the backup was used.
+
+If every provider refuses, analysis returns `provider_busy` (a usage limit, with `retry_after` when the provider gave one) or `provider_unavailable`. Nothing is saved, so trying again reaches the AI again. The Describe screen shows “The AI is busy right now” with **Try again** and **Continue with quick check**, which runs the built-in checks (`POST /sessions/SESSION_ID/analyse/review?mode=quick`). A quick check is labelled “Done with a quick check (no AI)” with **Re-run with AI** until an answer is given. It is never used without the person choosing it. Check each provider's free-tier terms for how request data is used, and use synthetic or non-sensitive client text in demos.
 
 The analysis prompt (`analyse-v2`) works for any project type. It extracts stated requirements as Confirmed or Unclear with short exact quotes, adds Missing decisions that matter for that kind of project, and proposes one client question for each open item. Proposed questions are wording only: they never count as evidence. The server drops any question that is not a single plain question, and the clarification step falls back to its built-in wording.
 

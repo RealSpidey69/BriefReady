@@ -51,7 +51,11 @@ type Brief = {
 };
 type Snapshot = {
   capture: { original_request: { text: string } };
-  analysis: { items: Item[] } | null;
+  analysis: {
+    items: Item[];
+    provider?: string;
+    mode?: 'ai' | 'quick';
+  } | null;
   questions: Question[] | null;
   answered?: Answered[];
   submissions?: Submission[];
@@ -116,6 +120,13 @@ export default function Studio({
   const [translationChecked, setTranslationChecked] = useState(false);
   const [voiceEnabled, setVoiceEnabled] = useState(false);
   const [answerer, setAnswerer] = useState<Answerer | null>(null);
+  // When the AI is busy: the request waiting to be analysed and how long to wait.
+  const [pendingId, setPendingId] = useState<string | null>(null);
+  const [aiBusy, setAiBusy] = useState<{
+    until: number | null;
+    limited: boolean;
+  } | null>(null);
+  const [mainProvider, setMainProvider] = useState('');
 
   const refresh = useCallback(async (id: string, move = false) => {
     const next = await call<Snapshot>(`/sessions/${id}/workspace`);
@@ -132,6 +143,11 @@ export default function Studio({
       .then((response) => {
         setVoiceEnabled(
           response.headers.get('X-BriefReady-Voice') === 'enabled',
+        );
+        setMainProvider(
+          (response.headers.get('X-BriefReady-Analysis-Provider') ?? '').split(
+            '+',
+          )[0],
         );
       })
       .catch(() => undefined);
@@ -177,42 +193,81 @@ export default function Studio({
     }
   }
 
-  async function analyse() {
-    await run('Reading your request…', async () => {
-      const created = await call<{
-        session: { id: string };
-      }>('/sessions', {
-        method: 'POST',
-        body: JSON.stringify({
-          original_request: text,
-          ...(translation.trim()
-            ? {
-                translation: {
-                  text: translation,
-                  verified: translationChecked,
-                },
-              }
-            : {}),
-        }),
-      });
-      const id = created.session.id;
-      const health = await apiFetch('/health').catch(() => null);
-      const research =
-        health?.headers.get('X-BriefReady-Research') === 'enabled';
-      await call(`/sessions/${id}/analyse/review`, { method: 'POST' });
-      if (research) {
-        // Research can add decisions the analysis missed; they become questions.
-        await call(`/sessions/${id}/research`, { method: 'POST' }).catch(
-          () => undefined,
-        );
-        await call(`/sessions/${id}/questions/generate`, {
-          method: 'POST',
-        }).catch(() => undefined);
-      }
-      saveSession(id);
-      setSessionId(id);
-      await refresh(id, true);
+  async function analyse(mode: 'ai' | 'quick' = 'ai', existing?: string) {
+    await run(
+      mode === 'quick' ? 'Running a quick check…' : 'Reading your request…',
+      () => analyseNow(mode, existing),
+    );
+  }
+
+  async function createSession() {
+    const created = await call<{ session: { id: string } }>('/sessions', {
+      method: 'POST',
+      body: JSON.stringify({
+        original_request: text,
+        ...(translation.trim()
+          ? { translation: { text: translation, verified: translationChecked } }
+          : {}),
+      }),
     });
+    return created.session.id;
+  }
+
+  async function analyseNow(mode: 'ai' | 'quick', existing?: string) {
+    const id = existing ?? (await createSession());
+    const health = await apiFetch('/health').catch(() => null);
+    const research =
+      mode === 'ai' &&
+      health?.headers.get('X-BriefReady-Research') === 'enabled';
+    const review = await call<{
+      items?: unknown[];
+      review_reasons?: string[];
+      retry_after?: number | null;
+    }>(
+      `/sessions/${id}/analyse/review${mode === 'quick' ? '?mode=quick' : ''}`,
+      {
+        method: 'POST',
+      },
+    );
+    const reasons = review.review_reasons ?? [];
+    if (
+      !review.items?.length &&
+      (reasons.includes('provider_busy') ||
+        reasons.includes('provider_unavailable'))
+    ) {
+      // Keep the request; the person chooses to try again or carry on.
+      setPendingId(id);
+      setAiBusy({
+        until: review.retry_after
+          ? Date.now() + review.retry_after * 1000
+          : null,
+        limited: reasons.includes('provider_busy'),
+      });
+      return;
+    }
+    setPendingId(null);
+    setAiBusy(null);
+    if (research) {
+      // Research can add decisions the analysis missed; they become questions.
+      await call(`/sessions/${id}/research`, { method: 'POST' }).catch(
+        () => undefined,
+      );
+      await call(`/sessions/${id}/questions/generate`, {
+        method: 'POST',
+      }).catch(() => undefined);
+    }
+    saveSession(id);
+    setSessionId(id);
+    await refresh(id, true);
+  }
+
+  async function rerunWithAi() {
+    // A quick check is replaced by analysing the same words afresh.
+    saveSession(null);
+    setSessionId(null);
+    setSnapshot(null);
+    setScreen(1);
+    await analyse('ai');
   }
 
   function startOver() {
@@ -224,6 +279,8 @@ export default function Studio({
     setTranslationChecked(false);
     setError('');
     setNotice('');
+    setPendingId(null);
+    setAiBusy(null);
     setScreen(1);
   }
 
@@ -275,12 +332,26 @@ export default function Studio({
           </ol>
         </nav>
         <div className="studio-card">
+          {screen === 2 && snapshot?.analysis && (
+            <AnalysisNote
+              analysis={snapshot.analysis}
+              mainProvider={mainProvider}
+              canRerun={!(snapshot.answered ?? []).length}
+              busy={!!busy}
+              onRerun={() => void rerunWithAi()}
+            />
+          )}
           {loading ? (
             <p role="status">Loading your request…</p>
           ) : screen === 1 ? (
             <Describe
               text={text}
-              setText={setText}
+              setText={(value) => {
+                setText(value);
+                // A changed request is a new request, not a retry.
+                setPendingId(null);
+                setAiBusy(null);
+              }}
               locked={analysed}
               translation={translation}
               setTranslation={setTranslation}
@@ -288,7 +359,7 @@ export default function Studio({
               setTranslationChecked={setTranslationChecked}
               voiceEnabled={voiceEnabled}
               busy={busy}
-              onAnalyse={() => void analyse()}
+              onAnalyse={() => void analyse('ai', pendingId ?? undefined)}
               onContinue={() => setScreen(suggestedScreen(snapshot))}
               onStartOver={startOver}
             />
@@ -325,6 +396,14 @@ export default function Studio({
               refresh={() => refresh(sessionId)}
             />
           ) : null}
+          {screen === 1 && aiBusy && !busy && (
+            <AiBusy
+              until={aiBusy.until}
+              limited={aiBusy.limited}
+              onRetry={() => void analyse('ai', pendingId ?? undefined)}
+              onQuick={() => void analyse('quick', pendingId ?? undefined)}
+            />
+          )}
           {busy && (
             <p role="status" className="studio-busy">
               {busy}
@@ -339,6 +418,97 @@ export default function Studio({
       </main>
     </div>
   );
+}
+
+const PROVIDER_NAMES: Record<string, string> = {
+  gemini: 'Gemini',
+  groq: 'Groq',
+  openai: 'OpenAI',
+  claude: 'Claude',
+};
+
+/** The AI refused (usually a free usage limit): wait and retry, or carry on. */
+function AiBusy({
+  until,
+  limited,
+  onRetry,
+  onQuick,
+}: {
+  until: number | null;
+  limited: boolean;
+  onRetry: () => void;
+  onQuick: () => void;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!until) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [until]);
+  const seconds = until ? Math.max(0, Math.ceil((until - now) / 1000)) : null;
+  return (
+    <div className="ai-busy" role="alert">
+      <p>
+        <strong>⚠ The AI is busy right now.</strong>{' '}
+        {limited
+          ? 'The free usage limit was reached. '
+          : 'It isn’t responding at the moment. '}
+        {seconds
+          ? `Try again in about ${seconds} seconds, or continue now.`
+          : seconds === 0
+            ? 'You can try again now, or continue now.'
+            : 'Try again in a minute, or continue now.'}
+      </p>
+      <div className="studio-row">
+        <button type="button" className="button" onClick={onRetry}>
+          Try again
+        </button>
+        <button type="button" className="button ghost" onClick={onQuick}>
+          Continue with quick check
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Says when the analysis came from a quick check or the backup AI. */
+function AnalysisNote({
+  analysis,
+  mainProvider,
+  canRerun,
+  busy,
+  onRerun,
+}: {
+  analysis: NonNullable<Snapshot['analysis']>;
+  mainProvider: string;
+  canRerun: boolean;
+  busy: boolean;
+  onRerun: () => void;
+}) {
+  if (analysis.mode === 'quick')
+    return (
+      <p className="analysis-note">
+        Done with a quick check (no AI).{' '}
+        {canRerun && (
+          <button
+            type="button"
+            className="text-button"
+            disabled={busy}
+            onClick={onRerun}
+          >
+            Re-run with AI
+          </button>
+        )}
+      </p>
+    );
+  const used = analysis.provider ?? '';
+  if (mainProvider && used && used !== mainProvider && used !== 'mock')
+    return (
+      <p className="analysis-note">
+        Answered by the backup AI ({PROVIDER_NAMES[used] ?? used}).
+      </p>
+    );
+  return null;
 }
 
 type Run = <T>(

@@ -1,14 +1,43 @@
 import json
-from typing import Protocol
+import time
+from typing import Literal, Protocol
 
 import httpx
 
 from app.config import Settings
 from app.schemas.analysis import AnalysisProposal
 
+ErrorKind = Literal["rate_limited", "unavailable", "invalid"]
+MAX_RETRY_AFTER = 300
+
 
 class ProviderError(RuntimeError):
-    """Sanitized provider failure; never expose credentials or response bodies."""
+    """Sanitized provider failure; never expose credentials or response bodies.
+
+    kind says whether the provider refused because of its usage limit
+    (rate_limited), could not be reached or failed (unavailable), or answered
+    with something unusable (invalid). retry_after is the provider's own wait
+    hint in seconds, when it gave one.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        kind: ErrorKind = "invalid",
+        retry_after: int | None = None,
+    ):
+        super().__init__(message)
+        self.kind = kind
+        self.retry_after = retry_after
+
+
+def _retry_after(response: httpx.Response) -> int | None:
+    try:
+        seconds = float(response.headers.get("retry-after", ""))
+    except ValueError:
+        return None
+    return max(1, min(int(seconds + 0.999), MAX_RETRY_AFTER))
 
 
 class Provider(Protocol):
@@ -36,7 +65,16 @@ class HTTPProvider:
         try:
             with httpx.Client(timeout=self.timeout, transport=self.transport) as client:
                 with client.stream("POST", url, headers=headers, json=body) as response:
-                    response.raise_for_status()
+                    if response.status_code == 429:
+                        raise ProviderError(
+                            "Provider usage limit reached",
+                            kind="rate_limited",
+                            retry_after=_retry_after(response),
+                        )
+                    if response.status_code >= 400:
+                        raise ProviderError(
+                            "Provider request failed", kind="unavailable"
+                        )
                     content = bytearray()
                     for chunk in response.iter_bytes(chunk_size=8192):
                         if len(content) + len(chunk) > 1_000_000:
@@ -46,8 +84,12 @@ class HTTPProvider:
                 if not isinstance(data, dict):
                     raise ProviderError("Invalid provider envelope")
                 return data
-        except (httpx.HTTPError, ValueError) as error:
-            raise ProviderError("Provider request failed") from error
+        except httpx.HTTPError as error:
+            raise ProviderError(
+                "Provider request failed", kind="unavailable"
+            ) from error
+        except ValueError as error:
+            raise ProviderError("Invalid provider envelope") from error
 
 
 class OpenAIProvider(HTTPProvider):
@@ -149,22 +191,86 @@ class ClaudeProvider(HTTPProvider):
             raise ProviderError("Invalid provider envelope") from error
 
 
-def select_provider(settings: Settings, output_schema: dict | None = None) -> Provider:
-    from app.llm.mock import MockProvider
+class FallbackProvider:
+    """Try providers in order, moving on when one refuses or fails.
 
+    A provider that hit its usage limit is skipped until its wait is over, so
+    later requests go straight to the backup instead of waiting on it again.
+    """
+
+    def __init__(self, providers: list, cooldown: int = 60, clock=time.monotonic):
+        self.providers = providers
+        self.cooldown = cooldown
+        self.clock = clock
+        self.name = "+".join(provider.name for provider in providers)
+        self.last_used: str | None = None
+        self._resting: dict[str, float] = {}
+
+    def complete(self, system: str, user: str) -> str:
+        errors: list[ProviderError] = []
+        now = self.clock()
+        ready = [p for p in self.providers if self._resting.get(p.name, 0) <= now]
+        # If every provider is resting, still try them rather than fail at once.
+        for provider in ready or self.providers:
+            try:
+                text = provider.complete(system, user)
+            except ProviderError as error:
+                errors.append(error)
+                if error.kind == "rate_limited":
+                    wait = error.retry_after or self.cooldown
+                    self._resting[provider.name] = self.clock() + wait
+                continue
+            self.last_used = provider.name
+            return text
+        raise _best(errors)
+
+
+def _best(errors: list[ProviderError]) -> ProviderError:
+    """The most useful error to report when every provider failed."""
+    limited = [error for error in errors if error.kind == "rate_limited"]
+    if limited:
+        waits = [error.retry_after for error in limited if error.retry_after]
+        return ProviderError(
+            "All providers reached their usage limit",
+            kind="rate_limited",
+            retry_after=min(waits) if waits else None,
+        )
+    if any(error.kind == "unavailable" for error in errors):
+        return ProviderError("No provider is available", kind="unavailable")
+    return errors[-1] if errors else ProviderError("No provider configured")
+
+
+def _build(
+    settings: Settings, name: str, model: str | None, output_schema: dict | None
+) -> HTTPProvider | None:
     classes = {
         "openai": (OpenAIProvider, settings.openai_api_key),
         "claude": (ClaudeProvider, settings.anthropic_api_key),
         "gemini": (GeminiProvider, settings.gemini_api_key),
         "groq": (GroqProvider, settings.groq_api_key),
     }
-    choice = classes.get(settings.llm_provider)
+    choice = classes.get(name)
     if choice is None or not choice[1].get_secret_value():
-        return MockProvider()
+        return None
     cls, key = choice
     return cls(
         key.get_secret_value(),
-        settings.llm_model or DEFAULT_MODELS[settings.llm_provider],
+        model or DEFAULT_MODELS[name],
         settings.llm_timeout_seconds,
         output_schema=output_schema,
     )
+
+
+def select_provider(settings: Settings, output_schema: dict | None = None) -> Provider:
+    from app.llm.mock import MockProvider
+
+    primary = _build(settings, settings.llm_provider, settings.llm_model, output_schema)
+    if primary is None:
+        return MockProvider()
+    backup_name = settings.llm_fallback_provider
+    backup = (
+        _build(settings, backup_name, settings.llm_fallback_model, output_schema)
+        if backup_name not in ("none", settings.llm_provider)
+        else None
+    )
+    return FallbackProvider([primary, backup]) if backup else primary

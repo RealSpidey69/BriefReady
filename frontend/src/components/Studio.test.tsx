@@ -8,7 +8,10 @@ const request =
 type Call = { url: string; method: string; body: unknown };
 
 /** A small fake of the backend that follows the real request order. */
-function fakeServer() {
+function fakeServer({ busy = 0 } = {}) {
+  // busy: how many AI analyses refuse before one succeeds.
+  let refusals = busy;
+  let quick = false;
   const calls: Call[] = [];
   let questions = [
     {
@@ -94,11 +97,25 @@ function fakeServer() {
     });
     if (url === '/health') return json({ status: 'ok', database: 'ok' });
     if (url === '/sessions') return json({ session: { id: 's1' } });
-    if (url.endsWith('/analyse/review')) return json({ items });
+    if (url.includes('/analyse/review')) {
+      if (url.endsWith('?mode=quick')) {
+        quick = true;
+        return json({ items, mode: 'quick' });
+      }
+      if (refusals > 0) {
+        refusals -= 1;
+        return json({
+          items: [],
+          review_reasons: ['provider_busy'],
+          retry_after: 20,
+        });
+      }
+      return json({ items });
+    }
     if (url.endsWith('/workspace'))
       return json({
         capture: { original_request: { text: request } },
-        analysis: { items },
+        analysis: { items, mode: quick ? 'quick' : 'ai', provider: 'groq' },
         questions,
         answered,
         submissions: [],
@@ -421,6 +438,46 @@ describe('guided workspace', () => {
     ).toEqual({ action: 'edit', text: 'Budget is 45000 rupees.' });
     // The brief wording was not edited instead.
     expect(calls.some((c) => c.method === 'PATCH')).toBe(false);
+  });
+
+  it('explains a busy AI and offers a retry or a quick check', async () => {
+    const { fetcher, calls } = fakeServer({ busy: 2 });
+    vi.stubGlobal('fetch', fetcher);
+    render(<Studio />);
+    fireEvent.change(screen.getByLabelText('Your request'), {
+      target: { value: request },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Find what’s missing →' }),
+    );
+    expect(
+      await screen.findByText(/The AI is busy right now/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Try again in about 20 seconds/),
+    ).toBeInTheDocument();
+
+    // Trying again reuses the same request rather than creating another.
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() =>
+      expect(
+        calls.filter((c) => c.url.includes('/analyse/review')),
+      ).toHaveLength(2),
+    );
+    expect(calls.filter((c) => c.url === '/sessions')).toHaveLength(1);
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Continue with quick check' }),
+    );
+    expect(
+      await screen.findByText(/Done with a quick check \(no AI\)/),
+    ).toBeInTheDocument();
+    expect(
+      calls.some((c) => c.url === '/sessions/s1/analyse/review?mode=quick'),
+    ).toBe(true);
+    expect(
+      screen.getByRole('button', { name: 'Re-run with AI' }),
+    ).toBeInTheDocument();
   });
 
   it('starts with the example when opened from Try the example', () => {
