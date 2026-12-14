@@ -23,7 +23,12 @@ type Item = {
   classification: 'Confirmed' | 'Unclear' | 'Missing';
   quotation: string | null;
   source_type?: string;
+  review_reasons?: string[];
 };
+type Research = {
+  domain: string | null;
+  reference: { publisher: string; url: string } | null;
+} | null;
 type Question = { id: string; text: string; item_id: string; status: string };
 type Answered = {
   id: string;
@@ -61,6 +66,7 @@ type Snapshot = {
   submissions?: Submission[];
   brief: Brief | null;
   plan: Plan | null;
+  research?: Research;
 };
 type PreviewStep = { phase: string; title: string; owner: 'team' | 'client' };
 type Screen = 1 | 2 | 3 | 4;
@@ -515,6 +521,64 @@ function AnalysisNote({
   return null;
 }
 
+function researchKind(item: Item | undefined): 'ai' | 'curated' | null {
+  if (item?.source_type !== 'research') return null;
+  return item.review_reasons?.includes('ai_suggested') ? 'ai' : 'curated';
+}
+
+/** Marks a question research added: from a curated checklist, or the AI. */
+function ResearchTag({
+  item,
+  research,
+}: {
+  item: Item | undefined;
+  research: Research;
+}) {
+  const kind = researchKind(item);
+  if (kind === 'ai')
+    return <span className="research-tag">Suggested by AI</span>;
+  if (kind !== 'curated') return null;
+  const reference = research?.reference;
+  return reference ? (
+    <a
+      className="research-tag"
+      href={reference.url}
+      target="_blank"
+      rel="noreferrer"
+    >
+      Commonly missed · {reference.publisher} ↗
+    </a>
+  ) : (
+    <span className="research-tag">Commonly missed</span>
+  );
+}
+
+/** Says which questions research added, so it is not invisible. */
+function ResearchNote({
+  items,
+  research,
+}: {
+  items: Item[];
+  research: Research;
+}) {
+  const curated = items.filter((item) => researchKind(item) === 'curated');
+  const ai = items.filter((item) => researchKind(item) === 'ai');
+  const count = curated.length + ai.length;
+  if (!count) return null;
+  const publisher = research?.reference?.publisher;
+  const parts = [
+    curated.length &&
+      `${curated.map((item) => item.label).join(', ')}${publisher ? ` (${publisher})` : ''}`,
+    ai.length && `${ai.map((item) => item.label).join(', ')} (AI)`,
+  ].filter(Boolean);
+  return (
+    <p className="research-note">
+      Research added {count} {count === 1 ? 'question' : 'questions'} projects
+      like this often miss: {parts.join(' · ')}.
+    </p>
+  );
+}
+
 type Run = <T>(
   label: string,
   action: () => Promise<T>,
@@ -754,6 +818,7 @@ function Clarify({
           {showClear ? 'Hide what we understood' : 'See what we understood'}
         </button>
       </div>
+      <ResearchNote items={items} research={snapshot.research ?? null} />
       {showClear && (
         <ul className="studio-understood">
           {items.map((item) => (
@@ -771,7 +836,8 @@ function Clarify({
                   {' '}
                   “{item.quotation}”
                 </span>
-              )}
+              )}{' '}
+              <ResearchTag item={item} research={snapshot.research ?? null} />
             </li>
           ))}
         </ul>
@@ -789,6 +855,10 @@ function Clarify({
             QUESTION {answered.length + 1} OF {answered.length + open.length}
             {question.status === 'deferred' ? ' · SKIPPED EARLIER' : ''}
           </p>
+          <ResearchTag
+            item={items.find((item) => item.id === question.item_id)}
+            research={snapshot.research ?? null}
+          />
           <h2 id="question-text" dir="auto">
             {question.text}
           </h2>

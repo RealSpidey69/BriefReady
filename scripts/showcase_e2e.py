@@ -12,14 +12,27 @@ from playwright.sync_api import expect, sync_playwright
 URL = "http://localhost:3000"
 
 
+def settled(page):
+    """Wait for the screen to finish; stop at once if it shows an error."""
+    expect(page.locator(".studio-busy")).to_have_count(0)
+    errors = page.locator(".studio-card [role=alert]")
+    if errors.count():
+        raise AssertionError(f"The app showed an error: {errors.first.inner_text()}")
+
+
 def settle_questions(page):
-    """Answer the page list and deadline; mark anything else not relevant."""
-    while True:
+    """Answer content, pages and deadline; mark anything else not relevant."""
+    for _ in range(30):
         save = page.get_by_role("button", name="Save and next →")
         if not save.count():
             return
         question = page.locator("#question-text").inner_text().casefold()
-        if "page" in question:
+        if "content" in question or "text" in question:
+            page.get_by_label("Answer", exact=True).fill(
+                "I will send the photos and text; you write the page copy."
+            )
+            save.click()
+        elif "page" in question:
             page.get_by_label("Answer", exact=True).fill(
                 "Home, Menu and Contact pages."
             )
@@ -29,7 +42,8 @@ def settle_questions(page):
             save.click()
         else:
             page.get_by_role("button", name="Not relevant").click()
-        expect(page.locator(".studio-busy")).to_have_count(0)
+        settled(page)
+    raise AssertionError("Questions did not run out after 30 answers")
 
 
 def main():

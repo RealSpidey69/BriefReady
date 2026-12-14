@@ -1,10 +1,13 @@
+import json
 import re
+from importlib.resources import files
 from pathlib import Path
 from sqlite3 import Connection
 
-from pydantic import ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from app.evidence.retriever import MockEmbedder, cosine_similarity
+from app.llm.providers import Provider, ProviderError
 from app.schemas.domain import (
     Classification,
     Item,
@@ -18,11 +21,22 @@ from app.schemas.research import (
     ResearchResult,
     ResearchTopic,
 )
+from app.services.analysis import SUSPICIOUS, clean_question
 from app.services.answers import decision_kind
 from app.services.research_web import fetch_reference
 from app.services.storage import Storage
 
 KB_PATH = Path(__file__).resolve().parents[2] / "data" / "kb"
+MAX_AI_TOPICS = 3
+
+
+class AITopic(BaseModel):
+    label: str = ""
+    question: str = ""
+
+
+class AIChecklist(BaseModel):
+    topics: list[AITopic] = Field(default_factory=list, max_length=10)
 
 
 def _words(label: str) -> set[str]:
@@ -43,9 +57,17 @@ def covered(topic: ResearchTopic, labels: list[str]) -> bool:
 
 
 class Researcher:
-    def __init__(self, storage: Storage, *, web_enabled: bool):
+    def __init__(
+        self,
+        storage: Storage,
+        *,
+        web_enabled: bool,
+        provider: Provider | None = None,
+    ):
         self.storage = storage
         self.web_enabled = web_enabled
+        # Optional AI checklist for any project type; only suggestions.
+        self.provider = provider
         self.entries = [
             KnowledgeEntry.model_validate_json(path.read_text(encoding="utf-8"))
             for path in sorted(KB_PATH.glob("*.json"))
@@ -113,7 +135,9 @@ class Researcher:
                     SourceDocument(
                         session_id=session_id,
                         source_type=SourceType.RESEARCH,
-                        text=result.model_dump_json(exclude={"added_decisions"}),
+                        text=result.model_dump_json(
+                            exclude={"added_decisions", "ai_added"}
+                        ),
                     ),
                     insert=True,
                 )
@@ -122,7 +146,96 @@ class Researcher:
                 result.added_decisions = self._add_decisions(
                     connection, session_id, entry
                 )
+        if analysed:
+            result.ai_added = self._add_ai_topics(session_id)
         return result
+
+    def _live(self) -> bool:
+        return getattr(self.provider, "name", "mock") != "mock"
+
+    def _add_ai_topics(self, session_id: str) -> list[str]:
+        """Ask the AI once what projects like this usually forget.
+
+        The call happens outside any transaction. Every topic is checked by
+        rules before it is added, and it is added as an open decision with no
+        evidence, exactly like a curated research topic.
+        """
+        if not self._live():
+            return []
+        items = self.storage.list(Item, session_id)
+        if any("ai_suggested" in item.review_reasons for item in items):
+            return []
+        request = self.storage.get_session(session_id).original_request.text
+        topics = self._ask_ai(request, [item.label for item in items])
+        if not topics:
+            return []
+        added = []
+        with self.storage.transaction() as connection:
+            labels = [
+                item.label for item in self.storage._list(connection, Item, session_id)
+            ]
+            for label, question in topics:
+                topic = ResearchTopic(item_label=label, title=label, question=question)
+                if covered(topic, labels):
+                    continue
+                item = self.storage._write(
+                    connection,
+                    Item(
+                        session_id=session_id,
+                        type="decision",
+                        label=label,
+                        classification=Classification.MISSING,
+                        source_type=SourceType.RESEARCH,
+                        needs_review=True,
+                        review_reasons=[
+                            "research_suggested",
+                            "ai_suggested",
+                            "decision_unresolved",
+                        ],
+                        suggested_question=question,
+                    ),
+                    insert=True,
+                )
+                self.storage._audit(connection, item, "research_ai_added", "system")
+                labels.append(label)
+                added.append(label)
+                if len(added) == MAX_AI_TOPICS:
+                    break
+        return added
+
+    def _ask_ai(self, request: str, labels: list[str]) -> list[tuple[str, str]]:
+        system = files("app.llm").joinpath("prompts/research-checklist-v1.txt")
+        system = system.read_text() + json.dumps(AIChecklist.model_json_schema())
+        user = json.dumps(
+            {"request": request[:6000], "existing_decisions": labels[:60]},
+            ensure_ascii=True,
+        )
+        for attempt in range(2):
+            try:
+                raw = self.provider.complete(system, user)
+                if len(raw) > 10_000:
+                    raise ValueError("Output too long")
+                checklist = AIChecklist.model_validate_json(raw)
+            except ProviderError:
+                return []
+            except ValueError:
+                if attempt == 0:
+                    system += "\nReturn only valid JSON matching the schema."
+                continue
+            kept = []
+            for topic in checklist.topics:
+                label = " ".join(topic.label.split()).strip(" .:")
+                label = label[:1].upper() + label[1:]
+                question = clean_question(topic.question)
+                if (
+                    3 <= len(label) <= 40
+                    and question
+                    and not SUSPICIOUS.search(label)
+                    and not re.search(r"[<>{}`?]|https?://", label)
+                ):
+                    kept.append((label, question))
+            return kept[:MAX_AI_TOPICS]
+        return []
 
     def _add_decisions(
         self, connection: Connection, session_id: str, entry: KnowledgeEntry

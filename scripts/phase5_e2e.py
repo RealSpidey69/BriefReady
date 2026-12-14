@@ -12,6 +12,14 @@ from playwright.sync_api import expect, sync_playwright
 URL = "http://localhost:3000"
 
 
+def settled(page):
+    """Wait for the screen to finish; stop at once if it shows an error."""
+    expect(page.locator(".studio-busy")).to_have_count(0)
+    errors = page.locator(".studio-card [role=alert]")
+    if errors.count():
+        raise AssertionError(f"The app showed an error: {errors.first.inner_text()}")
+
+
 def main() -> None:
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(
@@ -31,7 +39,7 @@ def main() -> None:
                 if "page" in page.locator("#question-text").inner_text().casefold():
                     break
                 page.get_by_role("button", name="Skip for now").click()
-                expect(page.locator(".studio-busy")).to_have_count(0)
+                settled(page)
             else:
                 raise AssertionError("No question about pages")
 
@@ -48,9 +56,11 @@ def main() -> None:
             expect(page.get_by_text(re.compile(r"Answered \(1\)"))).to_be_visible()
 
             # Close the rest, then change the saved answer from the approve step.
-            while page.get_by_role("button", name="Not relevant").count():
+            for _ in range(30):
+                if not page.get_by_role("button", name="Not relevant").count():
+                    break
                 page.get_by_role("button", name="Not relevant").click()
-                expect(page.locator(".studio-busy")).to_have_count(0)
+                settled(page)
             page.get_by_role("button", name="Continue to approve →").click()
             expect(
                 page.get_by_role("heading", name="Check and approve")

@@ -33,3 +33,5 @@ class ResearchResult(BaseModel):
     # Labels of open decisions this run added because the analysis missed
     # them. Reported to the caller only; never part of the stored record.
     added_decisions: list[str] = Field(default_factory=list)
+    # Labels of questions the AI checklist added. Reported only, never stored.
+    ai_added: list[str] = Field(default_factory=list)
