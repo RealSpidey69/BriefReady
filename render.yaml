@@ -16,13 +16,16 @@ services:
         value: /tmp/briefready.sqlite3
       - key: FRONTEND_ORIGIN
         sync: false
+      # Groq answers first; Gemini is the backup when Groq refuses (free limit,
+      # outage). Both are free tiers. Paste the keys in the Render dashboard.
+      # Without a Groq key the built-in rules (mock) are used instead.
       - key: LLM_PROVIDER
-        value: mock
-      # Optional: set LLM_PROVIDER to gemini or groq and add the matching key
-      # in the Render dashboard to use a free-tier AI provider.
-      - key: GEMINI_API_KEY
-        sync: false
+        value: groq
       - key: GROQ_API_KEY
+        sync: false
+      - key: LLM_FALLBACK_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
         sync: false
       - key: EVIDENCE_BACKEND
         value: mock

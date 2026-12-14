@@ -1,74 +1,73 @@
-"""Run against a local BriefReady instance configured with the mock providers."""
+"""Check vague-answer help and changing answers against a local BriefReady.
+
+Start the app with the built-in rules first (LLM_PROVIDER=mock), then run this
+from the repository root. Set BRIEFREADY_CHROMIUM to use an existing Chrome.
+"""
 
 import os
+import re
 
 from playwright.sync_api import expect, sync_playwright
 
+URL = "http://localhost:3000"
+
 
 def main() -> None:
-    url = "http://localhost:3000"
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(
             executable_path=os.environ.get("BRIEFREADY_CHROMIUM")
         )
-        context = browser.new_context(viewport={"width": 390, "height": 844})
-        context.grant_permissions(["clipboard-read", "clipboard-write"], origin=url)
-        page = context.new_page()
+        page = browser.new_page(viewport={"width": 390, "height": 844})
         try:
-            page.goto(f"{url}/#workspace")
-            page.get_by_label("What’s your request?").fill(
-                "Build a modern website quickly."
-            )
-            page.get_by_role("button", name="Analyse request").click()
-
-            page.get_by_role("button", name="Copy questions").click()
-            expect(page.get_by_text("Questions copied.")).to_be_visible()
-            assert "1. Which pages" in page.evaluate("navigator.clipboard.readText()")
-
-            question = page.get_by_role("listitem").filter(
-                has_text="Which pages do you need on day one?",
-                has=page.get_by_role("textbox", name="Client’s answer"),
-            )
-            question.get_by_label("Client’s answer").fill("Home, About and Contact.")
-            question.get_by_role("button", name="Accept answer").click()
-            expect(question).to_have_count(0)
-
-            page.get_by_role("button", name="Refresh brief").click()
-            editor = page.get_by_role("region", name="Project brief")
-            expect(editor.get_by_role("status")).to_have_text("DRAFT - not approved")
-            expect(editor.get_by_label("Pages")).to_have_value(
-                "Home, About and Contact."
-            )
+            page.goto(f"{URL}/#app")
+            page.get_by_label("Your request").fill("Build a modern website quickly.")
+            page.get_by_role("button", name="Find what’s missing →").click()
             expect(
-                editor.get_by_text("To be confirmed", exact=True).first
+                page.get_by_role("heading", name=re.compile("need an answer"))
             ).to_be_visible()
-            editor.get_by_label("Pages").fill("Home, About and Contact")
-            editor.get_by_role("button", name="Save changes").click()
-            expect(editor.get_by_text("Changes saved.")).to_be_visible()
 
-            editor.get_by_role("button", name="Copy brief").click()
-            expect(editor.get_by_text("Brief copied.")).to_be_visible()
-            copied = page.evaluate("navigator.clipboard.readText()")
-            assert (
-                "DRAFT - not approved" in copied
-                and "Pages: Home, About and Contact" in copied
-            )
+            # Skip questions until the page list comes up.
+            for _ in range(10):
+                if "page" in page.locator("#question-text").inner_text().casefold():
+                    break
+                page.get_by_role("button", name="Skip for now").click()
+                expect(page.locator(".studio-busy")).to_have_count(0)
+            else:
+                raise AssertionError("No question about pages")
 
-            editor.get_by_role("button", name="Approve", exact=True).click()
-            expect(editor.get_by_text("APPROVED", exact=True)).to_be_visible()
-            editor.get_by_label("Pages").fill("Home, About and Contact.")
-            editor.get_by_role("button", name="Save changes").click()
+            # A vague answer gets help instead of being saved.
+            page.get_by_label("Answer", exact=True).fill("a few")
+            page.get_by_role("button", name="Save and next →").click()
+            help_box = page.get_by_role("group", name="Make this answer specific")
+            expect(help_box).to_contain_text("This is vague")
+            suggestion = help_box.locator(".answer-help-option").first
+            picked = suggestion.inner_text()
+            suggestion.click()
+            expect(page.get_by_label("Answer", exact=True)).to_have_value(picked)
+            page.get_by_role("button", name="Save and next →").click()
+            expect(page.get_by_text(re.compile(r"Answered \(1\)"))).to_be_visible()
+
+            # Close the rest, then change the saved answer from the approve step.
+            while page.get_by_role("button", name="Not relevant").count():
+                page.get_by_role("button", name="Not relevant").click()
+                expect(page.locator(".studio-busy")).to_have_count(0)
+            page.get_by_role("button", name="Continue to approve →").click()
             expect(
-                editor.get_by_text("DRAFT - not approved", exact=True)
+                page.get_by_role("heading", name="Check and approve")
             ).to_be_visible()
+            page.get_by_role("button", name="Change answer").click()
+            box = page.locator(".studio-edit input")
+            expect(box).to_have_value(picked)
+            box.fill("Home, About and Contact pages.")
+            page.get_by_role("button", name="Save", exact=True).click()
+            expect(page.get_by_text("Home, About and Contact pages.")).to_be_visible()
+
+            page.get_by_role("button", name="Approve brief and plan ✓").click()
+            expect(page.get_by_role("heading", name="Ready to use")).to_be_visible()
             assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
         finally:
-            delete = page.get_by_role("button", name="Delete session")
-            if delete.is_visible() and delete.is_enabled():
-                delete.click()
-                expect(delete).to_have_count(0)
             browser.close()
-    print("Phase 5 Chromium E2E passed")
+    print("Vague-answer help, suggestions and Change answer passed")
 
 
 if __name__ == "__main__":
