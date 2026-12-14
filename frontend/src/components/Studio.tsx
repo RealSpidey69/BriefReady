@@ -147,7 +147,8 @@ export default function Studio({
   }, [refresh]);
 
   useEffect(() => {
-    setAnswerer(sessionId ? savedAnswerer(sessionId) : null);
+    // Most people answer their own questions; asking a client is one click.
+    setAnswerer(sessionId ? (savedAnswerer(sessionId) ?? 'self') : null);
   }, [sessionId]);
 
   // While waiting on a client, check for their answers every 20 seconds.
@@ -308,6 +309,7 @@ export default function Studio({
             <Approve
               sessionId={sessionId}
               snapshot={snapshot}
+              forClient={answerer === 'client'}
               busy={busy}
               run={run}
               refresh={() => refresh(sessionId)}
@@ -396,8 +398,8 @@ function Describe({
     <>
       <h1>What do you want built?</h1>
       <p className="studio-sub">
-        Paste the request in your own words, or your client’s. We’ll find what’s
-        clear and what’s missing.
+        Describe your idea in your own words. Got it from a client? Paste their
+        message. We’ll find what’s clear and what’s missing.
       </p>
       <label className="sr-only" htmlFor="request">
         Your request
@@ -847,6 +849,7 @@ function AnsweredItem({
 function Approve({
   sessionId,
   snapshot,
+  forClient,
   busy,
   run,
   refresh,
@@ -855,6 +858,7 @@ function Approve({
 }: {
   sessionId: string;
   snapshot: Snapshot;
+  forClient: boolean;
   busy: string;
   run: Run;
   refresh: () => Promise<Snapshot>;
@@ -1058,7 +1062,9 @@ function Approve({
               <li key={index}>
                 {step.title}
                 {step.owner === 'client' && (
-                  <small className="studio-muted"> (client)</small>
+                  <small className="studio-muted">
+                    {forClient ? ' (client’s part)' : ' (your part)'}
+                  </small>
                 )}
               </li>
             ))}
@@ -1125,7 +1131,7 @@ function Use({
     setFallback('');
     try {
       await navigator.clipboard.writeText(proposal.final_prompt);
-      setStatus('Final prompt copied.');
+      setStatus('AI-ready prompt copied.');
     } catch {
       setFallback(proposal.final_prompt);
     }
@@ -1155,28 +1161,24 @@ function Use({
       </p>
       <div className="studio-actions">
         <button type="button" className="button" onClick={() => void copy()}>
-          Copy final prompt
-        </button>
-        <button type="button" className="button ghost" onClick={download}>
-          Download PDF proposal
+          Copy AI-ready prompt
         </button>
         <button type="button" className="button ghost" onClick={onStartOver}>
           Start a new request
         </button>
       </div>
+      <p className="studio-muted">
+        Paste it into Cursor, Claude, Lovable or any AI builder.
+      </p>
       {status && <p role="status">{status}</p>}
       {fallback && (
         <textarea
-          aria-label="Final prompt to copy"
+          aria-label="AI-ready prompt to copy"
           readOnly
           rows={8}
           value={fallback}
         />
       )}
-      <PriceTimeline
-        sessionId={sessionId}
-        onSaved={() => setPlanVersion((value) => value + 1)}
-      />
       <p className="studio-step-label">BEFORE AND AFTER</p>
       <div className="studio-compare">
         <section aria-label="Before">
@@ -1199,9 +1201,22 @@ function Use({
           </ul>
         </section>
       </div>
+      <section className="studio-client" aria-labelledby="client-work">
+        <h2 id="client-work">Working for a client?</h2>
+        <p className="studio-muted">
+          Turn the same brief into a proposal you can send them.
+        </p>
+        <button type="button" className="button ghost" onClick={download}>
+          Download PDF proposal
+        </button>
+        <PriceTimeline
+          sessionId={sessionId}
+          onSaved={() => setPlanVersion((value) => value + 1)}
+        />
+      </section>
       <details className="studio-details">
         <summary>Details for reviewers</summary>
-        <h3>Final prompt as text</h3>
+        <h3>AI-ready prompt as text</h3>
         <pre dir="auto">{proposal.final_prompt}</pre>
         <h3>Edit plan steps</h3>
         <PlanEditor

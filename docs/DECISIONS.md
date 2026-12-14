@@ -181,3 +181,9 @@
 - A suggestion that adds a deadline or price to a different question is dropped: in testing, a suggested page list added a launch date that clashed with the deadline answer and blocked approval.
 - A corrected answer replaces the earlier message as evidence (the earlier one stays in the history but no longer counts, unless another item still quotes it). Otherwise a corrected clash would keep blocking approval.
 - When two client answers disagree, the approval error quotes the clashing answer and points to **Change** under Answered.
+
+## One story for the demo
+
+- The main story is one person with a rough idea who gets an AI-ready prompt; client work (a client answer link, a PDF proposal, a price) is the second use of the same brief.
+- So the default wording speaks to the person themselves: “I’ll answer” is chosen by default, plan input steps read “(your part)”, and the main action is **Copy AI-ready prompt**. Client wording appears only where it is client work: after choosing **Ask my client**, on the client’s answer page, under **Working for a client?** and in the PDF proposal.
+- The copied prompt is written for an AI builder (“Build the online store described below.”) rather than addressed to a client.

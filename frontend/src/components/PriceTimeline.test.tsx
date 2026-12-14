@@ -85,13 +85,11 @@ describe('price and timeline', () => {
     fireEvent.change(screen.getByLabelText('Days for Add UPI payment'), {
       target: { value: '3' },
     });
-    expect(screen.getByText('client’s part')).toBeInTheDocument();
+    expect(screen.getByText('not priced (an input step)')).toBeInTheDocument();
     expect(screen.getByText(/5 working days/)).toHaveTextContent(
       'Total: 5 working days (about 1 week) · ₹20,000',
     );
-    expect(
-      screen.getByText('Fits the client’s budget (₹40,000) ✓'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Fits the budget (₹40,000) ✓')).toBeInTheDocument();
 
     await waitFor(() => expect(onSaved).toHaveBeenCalled(), { timeout: 2000 });
     expect(saved(fetcher)).toEqual({
@@ -106,7 +104,7 @@ describe('price and timeline', () => {
       target: { value: '10000' },
     });
     expect(
-      screen.getByText('₹10,000 over the client’s budget (₹40,000)'),
+      screen.getByText('₹10,000 over the budget (₹40,000)'),
     ).toBeInTheDocument();
 
     // Leaving it out of the proposal.

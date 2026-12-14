@@ -2339,3 +2339,19 @@ mark.vague.resolved::after {
 .studio-edit-help {
   grid-column: 1 / -1;
 }
+
+/* Client tools on the Use screen, after the main AI prompt. */
+.studio-client {
+  margin-top: 26px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.studio-client h2 {
+  margin: 0 0 4px;
+  font-size: 1.125rem;
+}
+
+.studio-client > .button {
+  margin: 8px 0 4px;
+}

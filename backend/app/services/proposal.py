@@ -235,13 +235,12 @@ def _final_prompt(
     """Fill the fixed prompt template with verified values only."""
     subject = title.removeprefix("Project proposal: ").removeprefix("Project proposal")
     lines = [
-        f"Plan and deliver {'the ' + subject if subject else 'this project'} "
-        "for a client.",
+        f"Build {'the ' + subject if subject else 'this project'} described below.",
         "Use only the agreed requirements below. Ask about anything under "
-        "“Still to confirm” before committing to scope, cost or timing.",
+        "“Still to confirm” before deciding it yourself.",
     ]
     if not approved:
-        lines.append("Draft: the client has not approved this brief yet.")
+        lines.append("Draft: these requirements are not approved yet.")
     lines += ["", "Agreed requirements:"]
     lines += [f"- {r.label}: {r.value}" for r in requirements] or ["- None yet."]
     if open_decisions:
@@ -256,7 +255,7 @@ def _final_prompt(
         lines += ["", "Plan:"]
         for phase in phases:
             for step in phase.steps:
-                owner = " (client)" if step.owner == "client" else ""
+                owner = " (input needed)" if step.owner == "client" else ""
                 effort = f" — {step.days:g} days" if step.days else ""
                 lines.append(f"{step.number}. {step.title}{owner}{effort}")
     if estimate:

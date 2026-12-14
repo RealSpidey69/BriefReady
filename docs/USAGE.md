@@ -145,7 +145,7 @@ Choose **Open the workspace** (or **Try the example**) on the landing page. The 
 1. **Describe**: paste the request and choose **Find what’s missing**. Dictation and an English translation for other languages are under the text box.
 2. **Clarify**: a summary of what is already clear, then the open questions one at a time. **Save and next** records the answer, **Skip for now** moves the question to the end, and **Not relevant** closes it. **See what we understood** lists every finding. Choose who answers (below).
 3. **Approve**: the agreed requirements (edit any wording inline), what is still open, and a preview of the plan. **Approve brief and plan** approves the brief and every plan step in one action (`POST /sessions/SESSION_ID/approve`; the preview is `GET /sessions/SESSION_ID/plan/preview`).
-4. **Use**: **Copy final prompt**, **Download PDF proposal**, and a before-and-after comparison. **Details for reviewers** holds the prompt as text, plan step editing and the decision history.
+4. **Use**: **Copy AI-ready prompt** (paste it into Cursor, Claude, Lovable or any AI builder) and a before-and-after comparison. Under **Working for a client?**: **Download PDF proposal** and the optional price and timeline. **Details for reviewers** holds the prompt as text, plan step editing and the decision history.
 
 The progress bar returns to earlier steps. **New request** starts again; a reload restores the current request. Evidence checks are unchanged: answers are still checked against the client’s words, and nothing is agreed until you approve. Research, when enabled, runs automatically after analysis and adds its questions to step 2.
 

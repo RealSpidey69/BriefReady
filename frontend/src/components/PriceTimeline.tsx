@@ -269,7 +269,7 @@ export default function PriceTimeline({
                 {step.number}. {step.title}
               </span>
               {step.owner === 'client' ? (
-                <span className="studio-muted">client’s part</span>
+                <span className="studio-muted">not priced (an input step)</span>
               ) : (
                 <>
                   <div className="price-step-inputs">
@@ -364,8 +364,8 @@ export default function PriceTimeline({
         {view.budget !== null && total !== null && (
           <p className={total <= view.budget ? 'price-fits' : 'price-over'}>
             {total <= view.budget
-              ? `Fits the client’s budget (${view.budget_text}) ✓`
-              : `${formatMoney(total - view.budget, draft.currency)} over the client’s budget (${view.budget_text})`}
+              ? `Fits the budget (${view.budget_text}) ✓`
+              : `${formatMoney(total - view.budget, draft.currency)} over the budget (${view.budget_text})`}
           </p>
         )}
         {status && <p className="studio-muted">{status}</p>}

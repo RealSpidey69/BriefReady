@@ -87,8 +87,12 @@ export default function App() {
                 </span>
               </h1>
               <p className="lede">
-                Turn a vague client request into facts you can trace and
-                decisions you still need to make.
+                Turn a rough idea into an AI-ready prompt. Every detail checked,
+                nothing made up.
+              </p>
+              <p className="fine">
+                Working for a client? Send them the questions and get a proposal
+                too.
               </p>
               <div className="actions">
                 <a className="button" href="#app">
@@ -184,7 +188,7 @@ export default function App() {
               [
                 '01',
                 'Keep the original intact.',
-                'Start with the client’s own words. The source request is preserved exactly as written.',
+                'Start with your own words, or paste a client’s message. The original is preserved exactly as written.',
               ],
               [
                 '02',

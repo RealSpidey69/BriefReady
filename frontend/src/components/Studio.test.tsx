@@ -267,8 +267,12 @@ describe('guided workspace', () => {
     expect(sessionStorage.getItem('briefready.activeSession')).toBe('s1');
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });
-    fireEvent.click(screen.getByRole('button', { name: 'Copy final prompt' }));
-    expect(await screen.findByText('Final prompt copied.')).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Copy AI-ready prompt' }),
+    );
+    expect(
+      await screen.findByText('AI-ready prompt copied.'),
+    ).toBeInTheDocument();
     expect(writeText).toHaveBeenCalledWith(
       'Plan and deliver the online store for a client.',
     );
