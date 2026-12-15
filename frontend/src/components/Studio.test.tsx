@@ -197,7 +197,10 @@ function fakeServer({ busy = 0, research = false, changed = false } = {}) {
           });
         questions = questions.filter((q) => q.id !== id);
       }
-      return json({ also_updated: [] });
+      return json({
+        also_updated: [],
+        follow_ups: /maybe a blog/.test(text) ? ['maybe a blog'] : [],
+      });
     }
     if (url.endsWith('/changes'))
       return json({
@@ -411,6 +414,28 @@ describe('guided workspace', () => {
       action: 'accept',
       text: 'around 40k',
     });
+  });
+
+  it('says when a partial answer adds a follow-up', async () => {
+    const { fetcher } = fakeServer();
+    vi.stubGlobal('fetch', fetcher);
+    render(<Studio />);
+    fireEvent.change(screen.getByLabelText('Your request'), {
+      target: { value: request },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Find what’s missing →' }),
+    );
+    await screen.findByText('QUESTION 1 OF 2');
+    fireEvent.change(screen.getByLabelText('Answer'), {
+      target: { value: 'Live by 25 October 2027, maybe a blog later' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save and next →' }));
+    expect(
+      await screen.findByText(
+        'Saved the definite part. Added a follow-up for “maybe a blog”.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('changes a saved answer, checking it first', async () => {

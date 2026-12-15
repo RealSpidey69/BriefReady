@@ -56,7 +56,10 @@ PATTERNS = {
 }
 VAGUE = re.compile(
     r"\b(?:maybe|not sure|don['’]t know|undecided|tbd|asap|soon|probably|"
-    r"i think|might|whenever)\b",
+    r"i think|might|whenever|around|approx|approximately|roughly|"
+    # Hinglish: about, approximately, maybe. "tak" (by, up to) is left out:
+    # "30 October 2027 tak" is as exact as "by 30 October 2027".
+    r"lagbhag|kareeb|karib|takriban|shayad)\b",
     re.I,
 )
 STOP = {"the", "and", "for", "with", "our", "your", "what", "which", "who"}

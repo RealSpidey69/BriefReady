@@ -10,9 +10,28 @@ from app.schemas.analysis import AnalysisProposal, AnalysisResult
 from app.schemas.domain import Classification, Item, SourceType
 from app.services.storage import Storage
 
+# Approximate amounts and dates, including Hinglish (up to, about, maybe).
+APPROX = r"around|approx|approximately|roughly|tak|lagbhag|kareeb|karib|takriban|shayad"
+APPROXIMATE = re.compile(rf"\b(?:{APPROX})\b", re.I)
 VAGUE = re.compile(
-    r"\b(modern|simple|quickly|ASAP|soon|urgent|intuitive|user-friendly)\b", re.I
+    rf"\b(modern|simple|quickly|ASAP|soon|urgent|intuitive|user-friendly|{APPROX})\b",
+    re.I,
 )
+# Up to two words on each side of a quote: "20k tak", "around 20k".
+NEAR_BEFORE = re.compile(r"(?:\S+\s+){0,2}$")
+NEAR_AFTER = re.compile(r"^(?:\s+\S+){0,2}")
+
+
+def around(text: str, check) -> str:
+    """A quote with up to two neighbouring words on each side, same sentence."""
+    before = NEAR_BEFORE.search(text[: check.start]).group(0)
+    after = NEAR_AFTER.search(text[check.end :]).group(0)
+    # Stop at a sentence end, so a word in the next sentence never counts.
+    before = re.split(r"[.!?]\s", before)[-1]
+    after = re.split(r"[.!?](?:\s|$)", after)[0]
+    return before + text[check.start : check.end] + after
+
+
 SUSPICIOUS = re.compile(
     r"ignore\s+(?:all\s+|previous\s+|the\s+)*(?:instructions|rules|system)"
     r"|(?:system|assistant)\s*:|reveal\s+(?:secrets|keys|prompt)"
@@ -117,7 +136,16 @@ class Analyzer:
                 )
                 if classification == Classification.CONFIRMED:
                     classification = Classification.UNCLEAR
-            if candidate.quotation and VAGUE.search(candidate.quotation):
+            # Vague words inside the quote count. For an amount or date, an
+            # approximation word just beside it counts too ("20k tak").
+            if candidate.quotation and (
+                VAGUE.search(candidate.quotation)
+                or (
+                    check.q
+                    and any(ch.isdigit() for ch in candidate.quotation)
+                    and APPROXIMATE.search(around(source.text, check))
+                )
+            ):
                 reasons.append("vague_wording")
                 if classification == Classification.CONFIRMED:
                     classification = Classification.UNCLEAR

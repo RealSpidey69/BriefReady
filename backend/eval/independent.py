@@ -24,6 +24,7 @@ import argparse
 import json
 import re
 import sys
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -38,6 +39,11 @@ from app.schemas.analysis import AnalysisProposal
 
 ROOT = Path(__file__).resolve().parent
 CASES = json.loads((ROOT / "independent.json").read_text(encoding="utf-8"))
+
+
+def load_cases(name: str) -> list[dict]:
+    """Cases from a JSON file next to this script (independent.json by default)."""
+    return json.loads((ROOT / name).read_text(encoding="utf-8"))
 
 
 def overlaps(quote: str | None, phrase: str) -> bool:
@@ -95,7 +101,7 @@ def run_case(client: TestClient, provider, case: dict) -> dict:
         raw_items = [item.model_dump() for item in raw.items]
         raw_error = None
     except (ProviderError, ValidationError, ValueError) as error:
-        raw_items, raw_error = [], type(error).__name__
+        raw_items, raw_error = [], getattr(error, "kind", type(error).__name__)
     raw_quotes = [
         item["quotation"]
         for item in raw_items
@@ -135,9 +141,10 @@ def run_case(client: TestClient, provider, case: dict) -> dict:
     }
 
 
-def summarise(results: list[dict], path: str) -> dict:
-    stated = sum(len(case["stated"]) for case in CASES)
-    gaps = sum(len(case["gaps"]) for case in CASES)
+def summarise(results: list[dict], path: str, cases: list[dict] | None = None) -> dict:
+    cases = cases if cases is not None else CASES
+    stated = sum(len(case["stated"]) for case in cases)
+    gaps = sum(len(case["gaps"]) for case in cases)
     rows = [result[path] for result in results]
     supported = sum(row["commitments"][0] for row in rows)
     unsupported = sum(row["commitments"][1] for row in rows)
@@ -168,11 +175,25 @@ def main(argv: list[str]) -> None:
         choices=["mock", "gemini", "groq", "openai", "claude"],
     )
     parser.add_argument("--details", action="store_true", help="Print every case")
+    parser.add_argument(
+        "--cases",
+        default="independent.json",
+        help="Case file next to this script, e.g. mixed_language.json",
+    )
+    parser.add_argument(
+        "--pause",
+        type=float,
+        default=0,
+        help="Seconds to wait between cases (free tiers: about 35)",
+    )
     args = parser.parse_args(argv)
+    cases = load_cases(args.cases)
     with TemporaryDirectory(prefix="briefready-independent-") as directory:
         settings = Settings(
             database_path=Path(directory) / "eval.sqlite3",
             llm_provider=args.provider,
+            # Measure one provider on its own, without the backup provider.
+            llm_fallback_provider="none",
             evidence_backend="mock",
             evidence_llm_fallback=False,
             research_enabled=False,
@@ -188,12 +209,17 @@ def main(argv: list[str]) -> None:
                 f"(for example GEMINI_API_KEY) or use --provider mock."
             )
         with TestClient(create_app(settings, provider=provider)) as client:
-            results = [run_case(client, provider, case) for case in CASES]
+            results = []
+            for index, case in enumerate(cases):
+                if index and args.pause:
+                    time.sleep(args.pause)
+                results.append(run_case(client, provider, case))
     report = {
         "provider": provider.name,
-        "cases": len(CASES),
-        "raw_provider_output": summarise(results, "raw"),
-        "briefready_workflow": summarise(results, "briefready"),
+        "case_file": args.cases,
+        "cases": len(cases),
+        "raw_provider_output": summarise(results, "raw", cases),
+        "briefready_workflow": summarise(results, "briefready", cases),
     }
     if args.details:
         report["details"] = results

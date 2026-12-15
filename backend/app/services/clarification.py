@@ -84,6 +84,72 @@ class Assessment:
     usable: bool = False
     own_span: Span | None = None
     other_spans: dict[str, Span] = field(default_factory=dict)
+    # Hedged parts of an otherwise definite answer ("…, maybe a blog").
+    unsure_parts: list[str] = field(default_factory=list)
+
+
+# Decisions with one value: a hedge beside it ("20 October, but not sure")
+# leaves the value itself in doubt, so these are never split.
+SINGLE_VALUE = {"deadline", "budget", "done"}
+# Where a list splits into separate claims. "and" is left alone, because
+# "maybe a blog and a contact page" hedges both.
+CLAUSE_BREAK = re.compile(r"\s*(?:[,;]|\bbut\b)\s*", re.I)
+# Label of a decision added for the unsure part of a partial answer.
+FOLLOW_LABEL = "Confirm: "
+# What to ask next, by the kind of decision that is still missing.
+ASKS = {
+    "deadline": "What exact date should it be live by?",
+    "budget": "What amount or range, with currency, should we work within?",
+    "pages": "Which pages or screens do you need?",
+    "inputs": "Who will provide what (text, images, logins)?",
+    "done": "What has to work for you to call it done?",
+    "design": "Which colours, style or example should it follow?",
+}
+
+
+def follow_up(
+    asked: str, answer: str, reason: str | None, kind: str | None = None
+) -> str:
+    """A follow-up that says what is still missing, quoting the answer."""
+    words = " ".join(answer.split())
+    quote = words if len(words) <= 60 else words[:57].rstrip() + "…"
+    if reason == "unsafe":
+        return asked
+    if reason and reason.startswith("missing:"):
+        ask = ASKS.get(reason.split(":", 1)[1], asked)
+    elif reason != "unrelated" and kind in ASKS:
+        # A known kind of decision: ask for exactly what it needs.
+        ask = ASKS[kind]
+    elif reason == "unrelated":
+        ask = f"That seems to answer something else. {asked}"
+    else:
+        ask = f"Can you confirm a definite answer? {asked}"
+    return f"You said “{quote}”. {ask}" if quote else asked
+
+
+def _partial(text: str, own: Span, kind: str | None) -> tuple[Span, list[str]] | None:
+    """The definite run of a partly hedged answer, and its hedged parts."""
+    clauses = []
+    position = own.start
+    for piece in CLAUSE_BREAK.split(text[own.start : own.end]):
+        start = text.index(piece, position) if piece else position
+        clauses.append((start, start + len(piece), piece))
+        position = start + len(piece)
+    clauses = [c for c in clauses if c[2].strip(" .!")]
+    hedged = [c for c in clauses if VAGUE.search(c[2]) or HEDGED.search(c[2])]
+    if not hedged or len(hedged) == len(clauses):
+        return None
+    definite = [i for i, clause in enumerate(clauses) if clause not in hedged]
+    # Only one unbroken run of definite clauses, so nothing is dropped:
+    # "Home, maybe a blog, Contact" is asked again as a whole.
+    if definite != list(range(definite[0], definite[-1] + 1)):
+        return None
+    best = [clauses[i] for i in definite]
+    span = Span(best[0][0], best[-1][1])
+    sure = text[span.start : span.end]
+    if kind is not None and not PATTERNS[kind].search(sure):
+        return None
+    return span, [c[2].strip(" .!") for c in hedged]
 
 
 def assess(text: str, label: str, other_labels: dict[str, str]) -> Assessment:
@@ -107,9 +173,16 @@ def assess(text: str, label: str, other_labels: dict[str, str]) -> Assessment:
     if own_span is None:
         return Assessment(False, "unrelated", True, None, other_spans)
     own = text[own_span.start : own_span.end]
-    kind = decision_kind(label)
+    # A follow-up for an unsure part is a yes or no, whatever it mentions.
+    kind = None if label.startswith(FOLLOW_LABEL) else decision_kind(label)
     reason = None
     if VAGUE.search(own):
+        # Save the definite part of a partly hedged answer; the hedged part
+        # becomes its own follow-up question.
+        partial = None if kind in SINGLE_VALUE else _partial(text, own_span, kind)
+        if partial is not None:
+            span, unsure = partial
+            return Assessment(True, None, True, span, other_spans, unsure)
         reason = "unsure"
     elif kind in (None, "design") and QUALITY_WORDS.search(own):
         reason = "vague_words"
@@ -158,7 +231,7 @@ class Clarifier:
         answered = [
             AnsweredQuestion(
                 id=q.id,
-                text=q.text.removeprefix(FOLLOW_UP),
+                text=q.asked or q.text.removeprefix(FOLLOW_UP),
                 item_id=q.item_id,
                 label=by_id[q.item_id].label,
                 answer=latest[q.id].text,
@@ -287,7 +360,7 @@ class Clarifier:
                 response.action,
                 response.text,
             ):
-                answer, also = previous, []
+                answer, also, follow_ups = previous, [], []
             else:
                 correcting = question.status == "resolved"
                 if correcting and response.action not in ("accept", "edit"):
@@ -300,7 +373,7 @@ class Clarifier:
                     or item.classification == Classification.CONFIRMED
                 ):
                     raise ClarificationConflict("This question has already closed")
-                answer, also = self._apply(
+                answer, also, follow_ups = self._apply(
                     connection, question, item, response, correcting=correcting
                 )
             state = self._state(connection, session_id)
@@ -315,6 +388,7 @@ class Clarifier:
             answer=answer,
             evidence=evidence,
             also_updated=also,
+            follow_ups=follow_ups,
         )
 
     def _confirm(
@@ -356,7 +430,7 @@ class Clarifier:
         response: QuestionResponse,
         *,
         correcting: bool = False,
-    ) -> tuple[Answer, list[str]]:
+    ) -> tuple[Answer, list[str], list[str]]:
         submitted = response.action in ("accept", "edit")
         # Other open decisions this answer may also settle.
         others = open_others(self.storage, connection, item)
@@ -391,10 +465,14 @@ class Clarifier:
                 insert=True,
             )
         also: list[str] = []
+        follow_ups: list[str] = []
         if concrete and source is not None:
             self.storage._audit(connection, source, "source_verified", "user")
             if confirmed:
                 self._confirm(connection, item, source, own_span)
+                follow_ups = self._ask_unsure(
+                    connection, question, item, verdict.unsure_parts
+                )
             for other_id, span in other_spans.items():
                 other = others[other_id]
                 self._confirm(connection, other, source, span)
@@ -403,13 +481,22 @@ class Clarifier:
         status = {"reject": "rejected", "defer": "deferred"}.get(
             response.action, "resolved" if confirmed else "open"
         )
+        asked = question.asked or question.text.removeprefix(FOLLOW_UP)
         prompt = question.text
-        if submitted and not confirmed and not prompt.startswith(FOLLOW_UP):
-            prompt = FOLLOW_UP + prompt
+        if submitted and not confirmed:
+            # Say what is still missing, quoting what was said.
+            prompt = follow_up(
+                asked, response.text, verdict.reason, decision_kind(item.label)
+            )
         self.storage._write(
             connection,
             question.model_copy(
-                update={"status": status, "text": prompt, "updated_at": now()}
+                update={
+                    "status": status,
+                    "text": prompt,
+                    "asked": asked if prompt != asked else question.asked,
+                    "updated_at": now(),
+                }
             ),
             insert=False,
         )
@@ -451,7 +538,54 @@ class Clarifier:
             insert=True,
         )
         self.storage._invalidate_briefs(connection, item.session_id)
-        return answer, also
+        return answer, also, follow_ups
+
+    def _ask_unsure(
+        self,
+        connection: Connection,
+        question: Question,
+        item: Item,
+        parts: list[str],
+    ) -> list[str]:
+        """Turn the unsure parts of a partial answer into their own questions."""
+        items = self.storage._list(connection, Item, item.session_id)
+        existing = {other.label for other in items}
+        asked = []
+        for part in parts:
+            label = f"{FOLLOW_LABEL}{part}"[:80]
+            if label in existing:
+                continue
+            text = f"You mentioned “{part}”. Should that be included, or left out?"
+            follow = self.storage._write(
+                connection,
+                Item(
+                    session_id=item.session_id,
+                    type="decision",
+                    label=label,
+                    classification=Classification.MISSING,
+                    source_type=SourceType.CLIENT_RESPONSE,
+                    needs_review=True,
+                    review_reasons=["partial_answer", "decision_unresolved"],
+                    suggested_question=text,
+                ),
+                insert=True,
+            )
+            new_question = self.storage._write(
+                connection,
+                Question(
+                    session_id=item.session_id,
+                    text=text,
+                    item_id=follow.id,
+                    priority=question.priority,
+                ),
+                insert=True,
+            )
+            self.storage._audit(
+                connection, new_question, "partial_follow_up_added", "system"
+            )
+            existing.add(label)
+            asked.append(part)
+        return asked
 
     def _settle_question(
         self, connection: Connection, item: Item, source: SourceDocument, span: Span
