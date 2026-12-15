@@ -56,7 +56,7 @@ def test_golden_clarification_loop(tmp_path):
         vague = respond(deadline, "accept", "ASAP")
         assert item(vague, "Deadline")["classification"] == "Unclear"
         deadline_question = next(q for q in vague["questions"] if q["id"] == deadline)
-        assert "specific answer" in deadline_question["text"]
+        assert deadline_question["text"].startswith("You said “ASAP”.")
         assert respond(deadline, "accept", "ASAP")["answer"] == vague["answer"]
         deferred = respond(deadline, "defer")
         assert deferred["questions"][-1]["status"] == "deferred"

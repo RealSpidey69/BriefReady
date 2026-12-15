@@ -763,22 +763,29 @@ function Clarify({
     fromSuggestion: boolean,
   ) {
     if (!question) return;
-    const result = await call<{ also_updated?: string[] }>(
-      `/sessions/${sessionId}/questions/${question.id}/respond`,
-      {
-        method: 'POST',
-        body: JSON.stringify({
-          action,
-          text: value,
-          ...(fromSuggestion ? { suggested: true } : {}),
-        }),
-      },
-    );
-    setNotice(
-      result.also_updated?.length
-        ? `That answer also settled: ${result.also_updated.join(', ')}.`
-        : '',
-    );
+    const result = await call<{
+      also_updated?: string[];
+      follow_ups?: string[];
+    }>(`/sessions/${sessionId}/questions/${question.id}/respond`, {
+      method: 'POST',
+      body: JSON.stringify({
+        action,
+        text: value,
+        ...(fromSuggestion ? { suggested: true } : {}),
+      }),
+    });
+    const notes = [];
+    if (result.follow_ups?.length)
+      notes.push(
+        `Saved the definite part. Added a follow-up for ${result.follow_ups
+          .map((part) => `“${part}”`)
+          .join(', ')}.`,
+      );
+    if (result.also_updated?.length)
+      notes.push(
+        `That answer also settled: ${result.also_updated.join(', ')}.`,
+      );
+    setNotice(notes.join(' '));
     setAnswer('');
     setHelp(null);
     setSuggested(false);

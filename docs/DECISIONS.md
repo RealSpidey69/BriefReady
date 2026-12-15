@@ -214,3 +214,13 @@
 
 - Two client messages conflict only when they are about the same subject. A negation counts only when it sits just before the shared word (“don’t need UPI”), not anywhere in the sentence (“UPI checkout works without errors”). Different numbers count only for two different dates, or the same statement with a different number (“3 pages” / “5 pages”).
 - Before this, a done-when answer mentioning “UPI checkout … without errors … no critical issues” blocked approval of “pay with UPI”. The independent evaluation is unchanged (1 of 7 unsupported commitments, 5 of 10 approvals refused), so real conflicts are still caught.
+
+## Follow-ups and partial answers
+
+- A kept vague answer turns its question into a follow-up that quotes the answer and asks for the missing detail. The original wording is stored as `asked`, so follow-ups never pile up and the answered list shows the original question.
+- A partly hedged answer is split only at commas, semicolons and “but”, and only when its definite clauses form one unbroken run, so nothing is dropped (“Home, maybe a blog, Contact” is asked again as a whole). The definite run is saved as an exact span (evidence offsets stay valid) and each hedged clause becomes a new Missing decision, “Confirm: …”, whose question takes a plain yes or no. Audited `partial_follow_up_added`.
+- Deadline, budget and done-when are never split: a hedge beside the value (“20 October 2027, but not sure”) leaves the value itself in doubt.
+- In answers, “tak” (by, up to) is not vague: “30 October 2027 tak” is as exact as “by 30 October 2027”, and “max ₹50,000” was already accepted. “lagbhag”, “kareeb”, “takriban” and “shayad” are.
+- In the request, an approximation word just beside a quoted amount or date (two words each side, same sentence) keeps it unclear, because Hinglish puts it after the number (“Budget 20k tak”). Quality words such as “modern” still count only inside the quote, and quotes without a number ignore neighbours, so “a website for around 200 students” leaves “website” alone.
+- “Budget 20k tak” was a known miss in `backend/eval/independent.json`; fixing it means that case no longer tests this rule independently. `backend/eval/mixed_language.json` was written after the rules and uses the same words, so it is a regression set, not held-out evidence. Its one miss, a Hinglish negation (“Login nahi chahiye”), is reported rather than patched.
+

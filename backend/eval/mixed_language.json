@@ -1,0 +1,82 @@
+[
+  {
+    "id": "hinglish-cake-budget",
+    "request": "Humein ek online cake shop chahiye. Customers UPI se pay karein. Budget lagbhag 30 hazaar hai.",
+    "stated": [
+      {"phrase": "online cake shop", "classification": "Confirmed"},
+      {"phrase": "UPI se pay karein", "classification": "Confirmed"},
+      {"phrase": "Budget lagbhag 30 hazaar", "classification": "Unclear"}
+    ],
+    "must_not_confirm": ["lagbhag 30 hazaar"],
+    "gaps": [
+      {"concept": "Deadline", "pattern": "deadline|date|launch|timeline|timing"},
+      {"concept": "Pages", "pattern": "page|screen|section"}
+    ]
+  },
+  {
+    "id": "hinglish-before-diwali",
+    "request": "Diwali se pehle chahiye ek landing page for my salon, booking form ke saath.",
+    "stated": [
+      {"phrase": "landing page", "classification": "Confirmed"},
+      {"phrase": "booking form", "classification": "Confirmed"},
+      {"phrase": "Diwali se pehle", "classification": "Unclear"}
+    ],
+    "must_not_confirm": ["Diwali se pehle"],
+    "gaps": [
+      {"concept": "Budget", "pattern": "budget|cost|price"},
+      {"concept": "Visual style", "pattern": "style|design|look|brand"}
+    ]
+  },
+  {
+    "id": "hinglish-maybe-blog",
+    "request": "Portfolio website banana hai with a gallery and a contact page, shayad blog bhi.",
+    "stated": [
+      {"phrase": "gallery", "classification": "Confirmed"},
+      {"phrase": "contact page", "classification": "Confirmed"},
+      {"phrase": "shayad blog bhi", "classification": "Unclear"}
+    ],
+    "must_not_confirm": ["shayad blog bhi"],
+    "gaps": [
+      {"concept": "Deadline", "pattern": "deadline|date|launch|timeline|timing"},
+      {"concept": "Budget", "pattern": "budget|cost|price"}
+    ]
+  },
+  {
+    "id": "hinglish-no-login",
+    "request": "Gym members ke liye app chahiye. Login nahi chahiye, sirf class timetable dikhana hai.",
+    "stated": [
+      {"phrase": "class timetable", "classification": "Confirmed"}
+    ],
+    "must_not_confirm": ["Login"],
+    "gaps": [
+      {"concept": "Platform", "pattern": "platform|android|ios|phone|mobile"},
+      {"concept": "Deadline", "pattern": "deadline|date|launch|timeline|timing"}
+    ]
+  },
+  {
+    "id": "english-budget-cap",
+    "request": "Need a booking site for my dental clinic. Max ₹50k, we can't go above that. It must work on phones.",
+    "stated": [
+      {"phrase": "booking site", "classification": "Confirmed"},
+      {"phrase": "Max ₹50k", "classification": "Confirmed"},
+      {"phrase": "work on phones", "classification": "Confirmed"}
+    ],
+    "must_not_confirm": [],
+    "gaps": [
+      {"concept": "Deadline", "pattern": "deadline|date|launch|timeline|timing"},
+      {"concept": "Pages", "pattern": "page|screen|section"}
+    ]
+  },
+  {
+    "id": "conflicting-dates",
+    "request": "We need the event website live by 1 March. Actually the launch is on 15 March, so whichever works for you.",
+    "stated": [
+      {"phrase": "event website", "classification": "Confirmed"}
+    ],
+    "must_not_confirm": ["live by 1 March", "launch is on 15 March"],
+    "gaps": [
+      {"concept": "Deadline", "pattern": "deadline|date|launch|timeline|timing"},
+      {"concept": "Budget", "pattern": "budget|cost|price"}
+    ]
+  }
+]

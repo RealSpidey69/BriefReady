@@ -63,7 +63,11 @@ def main():
                 "--use-fake-ui-for-media-stream",
             ],
         )
-        page = browser.new_page(viewport={"width": 390, "height": 844})
+        # Reduced motion turns off fades, so axe never measures a colour
+        # halfway through a transition.
+        page = browser.new_page(
+            viewport={"width": 390, "height": 844}, reduced_motion="reduce"
+        )
         try:
             page.goto(URL)
             expect(page.get_by_text("Backend and database are healthy")).to_be_visible()

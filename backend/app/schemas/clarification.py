@@ -54,6 +54,8 @@ class ClarificationResult(ClarificationState):
     evidence: ValidationResult
     # Labels of other open decisions this answer also settled.
     also_updated: list[str] = Field(default_factory=list)
+    # Unsure parts of a partial answer, now asked as their own questions.
+    follow_ups: list[str] = Field(default_factory=list)
 
 
 class DraftPreview(BaseModel):

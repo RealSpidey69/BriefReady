@@ -177,7 +177,11 @@ Before an answer is saved, BriefReady checks whether it actually decides somethi
 - **why** it is vague, for example “It doesn’t give a date. A date lets us plan the work.”
 - **what to add**, for example “an exact date”
 - up to three **specific answers** to pick. With an AI provider on, these are written for this request; otherwise they are fixed examples. Picking one fills the box so it can be edited before saving.
-- **Use my answer anyway**, which saves the answer as typed. The question then stays open and shows as “still open” when approving.
+- **Use my answer anyway**, which saves the answer as typed. The question then stays open and shows as “still open” when approving. Its wording changes to a follow-up that quotes the answer and asks for exactly what is missing, for example “You said “soon”. What exact date should it be live by?”. The client's answer page shows the same follow-up.
+
+**Partial answers.** If part of a list answer is definite and part is hedged, for example “Home and About pages, maybe a blog”, the definite part is saved as the answer (“Home and About pages”) and the hedged part becomes its own open question, “Confirm: maybe a blog”: “You mentioned “maybe a blog”. Should that be included, or left out?”. A plain “Yes” or “No, leave it out” answers it. The Clarify screen says so after saving. A deadline, budget or done-when has one value, so a hedge beside it (“20 October 2027, but not sure”) means the whole answer is asked again.
+
+**Approximate wording, including Hinglish.** “around”, “approx”, “roughly” and the Hinglish words “lagbhag”, “kareeb”, “takriban” (about) and “shayad” (maybe) mark an answer as approximate. “tak” (by, up to) does not: “30 October 2027 tak” is an exact deadline. In the request itself, any of these words, including “tak”, right next to a quoted amount or date (“Budget 20k tak”) keeps that item unclear instead of confirmed.
 
 Saved answers are listed under **Answered** on the Clarify step; **Change** replaces one (the new answer must be specific, and the old one stops counting as evidence). On the Approve step, items that came from an answer show **Change answer** (it changes the saved answer, checked like any answer); items quoted from the original request show **Edit**, which only rewords them. If two answers disagree, for example two different launch dates, approval names the clashing answer so it can be changed. Suggestions only answer the question asked: they never add a date or price the question didn’t ask about.
 

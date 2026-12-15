@@ -111,6 +111,8 @@ class Item(Approvable):
 class Question(SessionRecord):
     text: Text
     item_id: str | None = None
+    # The original wording, kept when a follow-up replaces the text.
+    asked: str | None = None
     priority: int = Field(default=0, ge=0)
     status: str = Field(default="open", pattern="^(open|resolved|deferred|rejected)$")
 

@@ -89,7 +89,9 @@ def test_answer_that_only_settles_another_decision_keeps_its_question_open(tmp_p
     assert by_label["Deadline"]["classification"] == "Confirmed"
     assert by_label["Pages"]["classification"] == "Missing"
     pages = next(q for q in result["questions"] if q["id"] == questions["Pages"])
-    assert pages["status"] == "open" and "specific answer" in pages["text"]
+    # The follow-up says the answer fits another question, then asks again.
+    assert pages["status"] == "open"
+    assert "That seems to answer something else." in pages["text"]
     client.__exit__(None, None, None)
 
 
