@@ -21,6 +21,27 @@ The copy/edit probe verifies the plain-text export before and after editing, and
 
 Seven synthetic cases and deterministic adapters cannot establish real-world entailment accuracy, LLM quality, or overall product safety. Review the [known limitations](LIMITATIONS.md).
 
+## Research suggestions (offline)
+
+`backend/eval/research.json` has 20 requests:
+- **12 that should match:** four websites, four online shops (one in Hinglish), three mobile apps (one in Hinglish) and one shop app. Each lists two suggestions that must be offered.
+- **8 negative cases:** a word such as “pay”, “orders”, “delivery” or “app” appears in a request that is not a shop or an app.
+
+Each request runs through research on a new session, so the score covers what the Clarify panel offers. Run it with `python backend/eval/research_eval.py` (add `--details`); it makes no network or AI calls.
+
+| Measured on 2026-12-15 | Before (one type per request) | After |
+| --- | ---: | ---: |
+| Project types exactly right | 12/20 | 20/20 |
+| Negative cases right | 7/8 | 8/8 |
+| Expected types found | 12/21 | 21/21 |
+| Types found that were expected | 12/14 | 21/21 |
+| Must-have suggestions offered | 5/22 | 22/22 |
+
+**The cases were written together with the new knowledge base, so the “after” column is a regression check, not held-out evidence.**
+- The “before” column is the previous retrieval and knowledge base (`main` before this change) on the same requests. It found nothing for the clothes shop, gym app, salon app or shop app, treated shops as plain websites, and could not return a shop and an app together. Topic IDs did not exist then, so a must-have counts as met if the old entry had a topic with the same name.
+- The negative cases were added after a review found that single words wrongly brought up the shop type (“I can pay ₹20k” on a portfolio site), so they also shaped the rule they test: weak words need two hits, or one when no other type matched a strong term.
+- An analysis can still hide a suggestion it already covers; that is intended.
+
 ## Independent cases (any provider)
 
 `backend/eval/independent.py` scores ten further hand-annotated requests that were written separately from the offline mock rules and were not used to tune them: a yoga booking app, a vague restaurant site, a logo with an approximate budget, an internal dashboard, a negated app request, Hinglish text, an embedded instruction, a blog retainer, a changed date, and a fully specified clinic site. Each case lists the requirements the client stated, phrases that must never become commitments (vague, approximate, negated or injected wording), and decisions that are missing.

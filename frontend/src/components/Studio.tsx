@@ -26,9 +26,23 @@ type Item = {
   source_type?: string;
   review_reasons?: string[];
 };
+type Source = { publisher: string; url: string };
+type Suggestion = {
+  id: string;
+  title: string;
+  item_label: string;
+  question: string;
+  why: string;
+  source: Source | null;
+  matched: string | null;
+  kind: 'curated' | 'ai';
+  status: 'open' | 'asked' | 'dismissed' | null;
+};
 type Research = {
   domain: string | null;
-  reference: { publisher: string; url: string } | null;
+  domains?: string[];
+  reference: Source | null;
+  topics?: Suggestion[];
 } | null;
 type Question = { id: string; text: string; item_id: string; status: string };
 type Answered = {
@@ -255,7 +269,7 @@ export default function Studio({
     setPendingId(null);
     setAiBusy(null);
     if (research) {
-      // Research can add decisions the analysis missed; they become questions.
+      // Research suggests decisions the analysis missed; the team chooses.
       await call(`/sessions/${id}/research`, { method: 'POST' }).catch(
         () => undefined,
       );
@@ -543,44 +557,137 @@ function ResearchTag({
   if (kind === 'ai')
     return <span className="research-tag">Suggested by AI</span>;
   if (kind !== 'curated') return null;
-  const reference = research?.reference;
-  return reference ? (
+  const label = item?.label.toLowerCase();
+  const source =
+    research?.topics?.find((topic) => topic.item_label.toLowerCase() === label)
+      ?.source ?? research?.reference;
+  return source ? (
     <a
       className="research-tag"
-      href={reference.url}
+      href={source.url}
       target="_blank"
       rel="noreferrer"
     >
-      Commonly missed · {reference.publisher} ↗
+      Commonly missed · {source.publisher} ↗
     </a>
   ) : (
     <span className="research-tag">Commonly missed</span>
   );
 }
 
-/** Says which questions research added, so it is not invisible. */
-function ResearchNote({
-  items,
+/** Research suggestions: the team asks them or sets them aside. */
+function ResearchSuggestions({
+  sessionId,
   research,
+  busy,
+  run,
+  refresh,
+  setNotice,
 }: {
-  items: Item[];
+  sessionId: string;
   research: Research;
+  busy: string;
+  run: Run;
+  refresh: () => Promise<Snapshot>;
+  setNotice: (value: string) => void;
 }) {
-  const curated = items.filter((item) => researchKind(item) === 'curated');
-  const ai = items.filter((item) => researchKind(item) === 'ai');
-  const count = curated.length + ai.length;
-  if (!count) return null;
-  const publisher = research?.reference?.publisher;
-  const parts = [
-    curated.length &&
-      `${curated.map((item) => item.label).join(', ')}${publisher ? ` (${publisher})` : ''}`,
-    ai.length && `${ai.map((item) => item.label).join(', ')} (AI)`,
-  ].filter(Boolean);
+  const topics = research?.topics ?? [];
+  const open = topics.filter((topic) => topic.status === 'open');
+  const dismissed = topics.filter((topic) => topic.status === 'dismissed');
+  if (!open.length && !dismissed.length) return null;
+
+  function choose(topic: Suggestion, action: 'ask' | 'dismiss') {
+    return run(
+      action === 'ask' ? 'Adding the question…' : 'Saving…',
+      async () => {
+        await call(`/sessions/${sessionId}/research/suggestions/${topic.id}`, {
+          method: 'POST',
+          body: JSON.stringify({ action }),
+        });
+        setNotice(
+          action === 'ask'
+            ? `Added a question: ${topic.title}.`
+            : `${topic.title} marked not needed.`,
+        );
+        await refresh();
+      },
+    );
+  }
+
   return (
-    <p className="research-note">
-      Research added {count} {count === 1 ? 'question' : 'questions'} projects
-      like this often miss: {parts.join(' · ')}.
-    </p>
+    <section
+      className="research-suggestions"
+      aria-labelledby="research-heading"
+    >
+      <h2 id="research-heading">
+        Commonly missed for projects like this
+        {!!open.length && <span className="chip">{open.length} to review</span>}
+      </h2>
+      {!!open.length && (
+        <p className="studio-muted">
+          Nothing here is asked until you choose <strong>Ask this</strong>.
+        </p>
+      )}
+      <ul>
+        {open.map((topic) => (
+          <li key={topic.id} className="suggestion-card">
+            <h3>{topic.title}</h3>
+            {topic.why && <p>{topic.why}</p>}
+            <p className="suggestion-meta">
+              {topic.matched && <>You mentioned “{topic.matched}” · </>}
+              {topic.source ? (
+                <a href={topic.source.url} target="_blank" rel="noreferrer">
+                  Source: {topic.source.publisher} ↗
+                </a>
+              ) : (
+                'AI suggestion, no external source'
+              )}
+            </p>
+            <div className="studio-row">
+              <button
+                type="button"
+                className="button small"
+                disabled={!!busy}
+                onClick={() => void choose(topic, 'ask')}
+                aria-label={`Ask this: ${topic.title}`}
+              >
+                Ask this
+              </button>
+              <button
+                type="button"
+                className="text-button"
+                disabled={!!busy}
+                onClick={() => void choose(topic, 'dismiss')}
+                aria-label={`Not needed: ${topic.title}`}
+              >
+                Not needed
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {!!dismissed.length && (
+        <details className="suggestion-dismissed">
+          <summary>Not needed ({dismissed.length})</summary>
+          <ul>
+            {dismissed.map((topic) => (
+              <li key={topic.id}>
+                {topic.title}{' '}
+                <button
+                  type="button"
+                  className="text-button"
+                  disabled={!!busy}
+                  onClick={() => void choose(topic, 'ask')}
+                  aria-label={`Undo: ask ${topic.title}`}
+                >
+                  Undo
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
   );
 }
 
@@ -834,7 +941,6 @@ function Clarify({
           {showClear ? 'Hide what we understood' : 'See what we understood'}
         </button>
       </div>
-      <ResearchNote items={items} research={snapshot.research ?? null} />
       {showClear && (
         <ul className="studio-understood">
           {items.map((item) => (
@@ -965,6 +1071,14 @@ function Clarify({
         </section>
       ) : null}
       {notice && <p role="status">{notice}</p>}
+      <ResearchSuggestions
+        sessionId={sessionId}
+        research={snapshot.research ?? null}
+        busy={busy}
+        run={run}
+        refresh={refresh}
+        setNotice={setNotice}
+      />
       {!!answered.length && (
         <details className="studio-answered" open={!open.length}>
           <summary>Answered ({answered.length})</summary>

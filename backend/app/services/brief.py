@@ -5,6 +5,7 @@ from app.evidence.pipeline import EvidencePipeline
 from app.schemas.brief import BriefEdit, BriefView
 from app.schemas.domain import (
     ApprovalStatus,
+    AuditEvent,
     Brief,
     BriefField,
     ChecklistEntry,
@@ -346,6 +347,17 @@ class BriefService:
                 connection, session_id
             ).original_request
             changes = ChangeReview(self.storage)._report(connection, brief).changes
+            # Research suggestions the team chose not to ask; the latest
+            # choice per suggestion wins.
+            choices = {}
+            for event in self.storage._list(connection, AuditEvent, session_id):
+                if event.entity_type == "ResearchSuggestion":
+                    choices[event.entity_id] = event
+            not_asked = [
+                event
+                for event in choices.values()
+                if event.action == "research_suggestion_dismissed"
+            ]
             items = {
                 item.id: item
                 for item in self.storage._list(connection, Item, session_id)
@@ -520,4 +532,14 @@ class BriefService:
                     lines.append(
                         f"{'  - ' if markdown else '  '}Adds new scope to the plan"
                     )
+        if not_asked:
+            lines.extend(("", heading("Research suggestions not asked")))
+            for event in not_asked:
+                why = event.details.get("why")
+                lines.append(
+                    bullet(
+                        literal(event.details.get("label", ""))
+                        + (f" — {literal(why)}" if why else "")
+                    )
+                )
         return "\n".join(lines) + "\n"

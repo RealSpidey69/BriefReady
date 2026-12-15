@@ -3,42 +3,78 @@
   "name": "Web development",
   "terms": [
     "website",
+    "web site",
     "web development",
     "web app",
+    "webapp",
+    "web-app",
     "landing page",
-    "ecommerce",
-    "online store",
-    "online shop",
-    "e-commerce",
-    "webshop"
+    "web page",
+    "webpage"
   ],
+  "generic": true,
   "publisher": "MDN Web Docs",
   "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development",
   "topics": [
     {
       "item_label": "pages",
       "title": "Launch pages",
-      "question": "Which pages and visitor tasks need to work on launch day?"
+      "question": "Which pages and visitor tasks need to work on launch day?",
+      "why": "Listing the pages and what visitors do on each sets the size of the build and what gets tested.",
+      "source": {
+        "publisher": "MDN Web Docs",
+        "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development"
+      }
     },
     {
       "item_label": "definition of done",
       "title": "Browser and device coverage",
-      "question": "Which browsers and screen sizes should we check before launch?"
+      "question": "Which browsers and screen sizes should we check before launch?",
+      "why": "A site checked on one screen often breaks on phones; agreeing browsers and sizes up front makes “done” testable.",
+      "source": {
+        "publisher": "MDN Web Docs",
+        "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development"
+      }
     },
     {
       "item_label": "content owner",
       "title": "Content handoff",
-      "question": "Who will provide and approve the text, images, and other page content?"
+      "question": "Who will provide and approve the text, images, and other page content?",
+      "why": "A site cannot launch without its text and images, so someone has to own them from the start.",
+      "source": {
+        "publisher": "MDN Web Docs",
+        "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development"
+      }
     },
     {
       "item_label": "hosting and domain",
       "title": "Hosting and domain",
-      "question": "Do you already have a domain name and hosting, or should we set them up for you?"
+      "question": "Do you already have a domain name and hosting, or should we set them up for you?",
+      "why": "Whoever owns the domain and hosting controls the site later, and both have a yearly cost.",
+      "source": {
+        "publisher": "MDN Web Docs",
+        "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development"
+      }
     },
     {
       "item_label": "maintenance",
       "title": "Updates after launch",
-      "question": "Who will update the site after launch, and do you want ongoing support from us?"
+      "question": "Who will update the site after launch, and do you want ongoing support from us?",
+      "why": "Sites need updates and security fixes after launch; agreeing this now avoids an open-ended support expectation.",
+      "source": {
+        "publisher": "MDN Web Docs",
+        "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development"
+      }
+    },
+    {
+      "item_label": "accessibility",
+      "title": "Accessibility",
+      "question": "Does the site need to meet an accessibility standard, such as WCAG 2.1 AA?",
+      "why": "Accessibility is much cheaper to build in than to add later, and some organisations are required to meet it.",
+      "source": {
+        "publisher": "W3C Web Accessibility Initiative",
+        "url": "https://www.w3.org/WAI/fundamentals/accessibility-intro/"
+      }
     }
   ]
 }

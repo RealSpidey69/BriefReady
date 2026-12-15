@@ -12,6 +12,42 @@ function fakeServer({ busy = 0, research = false, changed = false } = {}) {
   // busy: how many AI analyses refuse before one succeeds.
   let refusals = busy;
   let quick = false;
+  // Research suggestions, and the decisions asked from them.
+  const topics = [
+    {
+      id: 'web-development/hosting-and-domain',
+      title: 'Hosting and domain',
+      item_label: 'hosting and domain',
+      question: 'Who will host the site?',
+      why: 'Whoever owns the domain and hosting controls the site later.',
+      source: {
+        publisher: 'MDN Web Docs',
+        url: 'https://developer.mozilla.org/en-US/docs/Learn_web_development',
+      },
+      matched: 'online store',
+      kind: 'curated',
+      status: 'open',
+    },
+    {
+      id: 'ai/allergen-labels',
+      title: 'Allergen labels',
+      item_label: 'Allergen labels',
+      question: 'Should cakes list their allergens?',
+      why: 'Food sold online usually has to show allergens.',
+      source: null,
+      matched: null,
+      kind: 'ai',
+      status: 'open',
+    },
+  ];
+  const researchItems: {
+    id: string;
+    label: string;
+    classification: string;
+    quotation: null;
+    source_type: string;
+    review_reasons: string[];
+  }[] = [];
   const calls: Call[] = [];
   let questions = [
     {
@@ -116,37 +152,16 @@ function fakeServer({ busy = 0, research = false, changed = false } = {}) {
       return json({
         capture: { original_request: { text: request } },
         analysis: {
-          items: research
-            ? [
-                ...items,
-                {
-                  id: 'r1',
-                  label: 'Hosting and domain',
-                  classification: 'Missing',
-                  quotation: null,
-                  source_type: 'research',
-                  review_reasons: ['research_suggested'],
-                },
-                {
-                  id: 'r2',
-                  label: 'Allergen labels',
-                  classification: 'Missing',
-                  quotation: null,
-                  source_type: 'research',
-                  review_reasons: ['research_suggested', 'ai_suggested'],
-                },
-              ]
-            : items,
+          items: [...items, ...researchItems],
           mode: quick ? 'quick' : 'ai',
           provider: 'groq',
         },
         research: research
           ? {
-              domain: 'Web development',
-              reference: {
-                publisher: 'MDN Web Docs',
-                url: 'https://developer.mozilla.org/en-US/docs/Learn_web_development',
-              },
+              domain: 'Online shop',
+              domains: ['Online shop'],
+              reference: null,
+              topics,
             }
           : null,
         questions,
@@ -155,6 +170,35 @@ function fakeServer({ busy = 0, research = false, changed = false } = {}) {
         brief: approved ? brief() : null,
         plan: null,
       });
+    if (url.includes('/research/suggestions/')) {
+      const id = url.split('/research/suggestions/')[1];
+      const { action } = JSON.parse(String(init?.body));
+      const topic = topics.find((entry) => entry.id === id)!;
+      topic.status = action === 'ask' ? 'asked' : 'dismissed';
+      if (action === 'ask') {
+        researchItems.push({
+          id: `r-${id}`,
+          label: topic.title,
+          classification: 'Missing',
+          quotation: null,
+          source_type: 'research',
+          review_reasons:
+            topic.kind === 'ai'
+              ? ['research_suggested', 'ai_suggested']
+              : ['research_suggested'],
+        });
+        questions = [
+          ...questions,
+          {
+            id: `q-${id}`,
+            item_id: `r-${id}`,
+            text: topic.question,
+            status: 'open',
+          },
+        ];
+      }
+      return json({ topics });
+    }
     if (url.endsWith('/check')) {
       const { text } = JSON.parse(String(init?.body));
       return json(
@@ -568,8 +612,8 @@ describe('guided workspace', () => {
     ).toBeInTheDocument();
   });
 
-  it('shows which questions research added', async () => {
-    const { fetcher } = fakeServer({ research: true });
+  it('lets the team ask or set aside research suggestions', async () => {
+    const { fetcher, calls } = fakeServer({ research: true });
     vi.stubGlobal('fetch', fetcher);
     render(<Studio />);
     fireEvent.change(screen.getByLabelText('Your request'), {
@@ -578,22 +622,60 @@ describe('guided workspace', () => {
     fireEvent.click(
       screen.getByRole('button', { name: 'Find what’s missing →' }),
     );
+    await screen.findByRole('heading', {
+      name: /Commonly missed for projects like this/,
+    });
+    expect(screen.getByText('2 to review')).toBeInTheDocument();
+    // Each suggestion says why it matters and where the advice comes from.
     expect(
-      await screen.findByText(
-        'Research added 2 questions projects like this often miss: Hosting and domain (MDN Web Docs) · Allergen labels (AI).',
+      screen.getByText(
+        'Whoever owns the domain and hosting controls the site later.',
       ),
     ).toBeInTheDocument();
-    fireEvent.click(
-      screen.getByRole('button', { name: 'See what we understood' }),
-    );
-    const link = screen.getByRole('link', {
-      name: 'Commonly missed · MDN Web Docs ↗',
-    });
-    expect(link).toHaveAttribute(
+    expect(
+      screen.getByRole('link', { name: 'Source: MDN Web Docs ↗' }),
+    ).toHaveAttribute(
       'href',
       'https://developer.mozilla.org/en-US/docs/Learn_web_development',
     );
-    expect(screen.getByText('Suggested by AI')).toBeInTheDocument();
+    expect(
+      screen.getByText(/You mentioned “online store”/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('AI suggestion, no external source'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('QUESTION 1 OF 2')).toBeInTheDocument();
+
+    // Ask this: it becomes a question at once.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Ask this: Hosting and domain' }),
+    );
+    expect(
+      await screen.findByText('Added a question: Hosting and domain.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('QUESTION 1 OF 3')).toBeInTheDocument();
+    expect(calls.at(-2)?.body).toEqual({ action: 'ask' });
+
+    // Not needed: set aside, and Undo asks it after all.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Not needed: Allergen labels' }),
+    );
+    expect(
+      await screen.findByText('Allergen labels marked not needed.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Not needed (1)')).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Undo: ask Allergen labels' }),
+    );
+    expect(
+      await screen.findByText('Added a question: Allergen labels.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('QUESTION 1 OF 4')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', {
+        name: /Commonly missed for projects like this/,
+      }),
+    ).toBeNull();
   });
 
   it('shows what changed since approval before approving again', async () => {

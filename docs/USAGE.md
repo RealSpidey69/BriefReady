@@ -263,14 +263,21 @@ The plan uses each confirmed field’s approved wording, including a rewording s
 
 ## Use optional research (Phase 7)
 
-Research is on in `.env.example` (`RESEARCH_ENABLED=true`) and runs automatically after analysis. Two sources add questions the analysis missed, as **Missing** open decisions with a question to ask:
+Research is on in `.env.example` (`RESEARCH_ENABLED=true`) and runs automatically after analysis. It **suggests** decisions projects like this often miss; nothing becomes a question until the team chooses it.
 
-- **Curated checklists** (`backend/data/kb/`) for web, mobile app, branding, content and data/ML projects, for example hosting and domain for a website or app-store publishing for an app. On Clarify these questions are tagged **Commonly missed · MDN Web Docs ↗** (the publisher of the checklist's reference page, linked).
-- **AI checklist** (with a live provider): the AI is asked once per request what projects like this usually forget. At most 3 topics are added, after rules drop anything already covered, anything that is not one plain question, and anything that looks like instructions. They are tagged **Suggested by AI**. Without a live provider, or if the AI fails, nothing is added and analysis carries on.
+- **Curated checklists** (`backend/data/kb/`) for websites, online shops, mobile apps, branding, content and data/ML projects. A request can match up to two types, for example a shop and an app. Specific types come before the general website type.
+- **AI checklist** (with a live provider): the AI is asked once per request what projects like this usually forget. At most 3 topics are kept, after rules drop anything already covered, anything that is not one plain question, and anything that looks like instructions. Without a live provider, or if the AI fails, there are no AI suggestions and analysis carries on.
 
-Clarify also says what research added, for example “Research added 3 questions projects like this often miss: Hosting and domain, Maintenance (MDN Web Docs) · Waiting list (AI).” They carry no client evidence, so they become Confirmed only from a verified client answer. Curated wording also replaces the built-in wording of open questions that have not been answered or reworded, unless a live provider already proposed request-specific wording for that item.
+On Clarify, the **Commonly missed for projects like this** panel shows each suggestion with:
 
-The local library in `backend/data/kb/` covers web development (including online stores), mobile apps, branding/design, data/ML, and content writing. Domain matching and NumPy ranking run locally. The stored result has source type `research`. Verified client quotations and answers supply evidence for the brief and plan.
+- **why** it matters, in one sentence (“Customers need to know their cancellation and refund rights before they buy…”)
+- what in the request brought it up (“You mentioned “online store””)
+- its **source**: a curated topic links to its own reference page (for example GOV.UK on online selling, NPCI for UPI, Android Developers for publishing); an AI topic says “AI suggestion, no external source” and never links anywhere
+- **Ask this**, which adds it as an open decision with a question straight away, and **Not needed**, which sets it aside. Set-aside suggestions are listed under **Not needed** with **Undo**.
+
+Asked suggestions carry no client evidence, so they become Confirmed only from a verified client answer, and only asked ones appear on the client's answer page. The decision history records each choice, and the brief export lists **Research suggestions not asked** with their reasons. Curated wording also replaces the built-in wording of open questions that have not been answered or reworded, unless a live provider already proposed request-specific wording for that item.
+
+Domain matching and NumPy ranking run locally. The stored result has source type `research`. Verified client quotations and answers supply evidence for the brief and plan.
 
 For optional live excerpts, install the extra and set `RESEARCH_WEB_ENABLED=true` alongside the main flag:
 
@@ -280,7 +287,7 @@ For optional live excerpts, install the extra and set `RESEARCH_WEB_ENABLED=true
 
 The server fetches a fixed public reference URL for the chosen domain. Requests carry no client text, client identifiers, or search query. The fetcher requires allow-listed HTTPS, checks all resolved addresses, connects to a checked address with hostname-verified TLS, refuses redirects, and caps streamed HTML at 256 KiB. The panel renders a short plain-text excerpt. If a live page is inaccessible or exceeds the limits, curated suggestions remain available. The live excerpt is kept out of question generation.
 
-With research enabled, the API is `POST /sessions/SESSION_ID/research`. Both feature flags default to false. The existing capture, clarify, brief, and plan workflow works with both flags off.
+With research enabled, the API is `POST /sessions/SESSION_ID/research` (suggest) and `POST /sessions/SESSION_ID/research/suggestions/TOPIC_ID` with `{"action": "ask"}` or `{"action": "dismiss"}`. Both feature flags default to false. The existing capture, clarify, brief, and plan workflow works with both flags off.
 
 ## Dictate or submit a translation (Phase 8)
 

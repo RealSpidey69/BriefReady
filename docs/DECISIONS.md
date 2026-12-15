@@ -224,3 +224,13 @@
 - In the request, an approximation word just beside a quoted amount or date (two words each side, same sentence) keeps it unclear, because Hinglish puts it after the number (“Budget 20k tak”). Quality words such as “modern” still count only inside the quote, and quotes without a number ignore neighbours, so “a website for around 200 students” leaves “website” alone.
 - “Budget 20k tak” was a known miss in `backend/eval/independent.json`; fixing it means that case no longer tests this rule independently. `backend/eval/mixed_language.json` was written after the rules and uses the same words, so it is a regression set, not held-out evidence. Its one miss, a Hinglish negation (“Login nahi chahiye”), is reported rather than patched.
 
+## Research suggests; the team decides
+
+- Research no longer adds decisions by itself. Suggestions are stored in the research record, and only **Ask this** turns one into an open decision and question. This keeps scope with the team and client: a checklist never puts a question to the client that nobody chose.
+- Each suggestion's state (asked or not needed) comes from audit events on a `ResearchSuggestion` entity, latest choice wins, so there is no new table and the history shows every choice. Sessions from before this change keep the decisions research already added.
+- Every curated topic carries its own reason and source page. AI topics carry a reason checked by the same rules as their question, and no link, because a model-written URL could be wrong or unsafe.
+- Retrieval returns up to two project types. Terms must appear in the request (so unrelated requests stay local), phrases such as “web app” or “in order to” are excluded from the type they would wrongly trigger, and specific types rank before the general website type.
+- Words that also appear in other projects (“pay”, “orders”, “delivery”, “products”, a bare “app”) are weak: a type needs two of them, or one when no other type matched a strong term. So “Gym members ke liye app chahiye” is an app, but “Portfolio website. I can pay ₹20k.” is only a website.
+- Between checklists, only identical labels count as the same decision, so a shop app keeps both “Order notifications” and “Push notifications”. Against the analysis's own items the looser word match still applies.
+- Source links are shown, not fetched; only the matched type's fixed reference URL can be fetched for the optional live excerpt, under the existing allow-list.
+

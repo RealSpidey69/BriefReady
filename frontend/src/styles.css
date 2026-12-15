@@ -2387,10 +2387,63 @@ a.research-tag:hover {
   color: #fff;
 }
 
-.research-note {
-  margin: -8px 0 16px;
+.research-suggestions {
+  margin: 24px 0;
+  padding-top: 20px;
+  border-top: 1px solid #ececf0;
+}
+
+.research-suggestions h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 1.0625rem;
+}
+
+.research-suggestions > ul {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.suggestion-card {
+  padding: 14px 16px;
+  border: 1px solid #e3e3e8;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.suggestion-card h3 {
+  margin: 0 0 4px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.suggestion-card p {
+  margin: 0 0 8px;
   font-size: 0.875rem;
+}
+
+.suggestion-meta {
   color: var(--muted);
+}
+
+.suggestion-meta a {
+  color: var(--ink);
+}
+
+.suggestion-dismissed {
+  margin-top: 12px;
+  font-size: 0.875rem;
+}
+
+.suggestion-dismissed ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
 }
 
 /* ------------------------------------------------------------------
@@ -2740,8 +2793,7 @@ a.research-tag:hover {
   font-size: 0.9375rem;
 }
 
-.analysis-note,
-.research-note {
+.analysis-note {
   border-radius: 12px;
 }
 
