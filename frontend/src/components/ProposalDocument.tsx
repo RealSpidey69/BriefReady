@@ -131,6 +131,23 @@ export default function ProposalDocument({ proposal }: { proposal: Proposal }) {
         </section>
       )}
 
+      {!!proposal.changes?.length && (
+        <section>
+          <h3>Revised: what changed since the last approval</h3>
+          <ul>
+            {proposal.changes.map((change) => (
+              <li key={change.item_id} dir="auto">
+                <strong>{change.label}:</strong>{' '}
+                {change.previous ? `“${change.previous}”` : 'not stated'} → “
+                {change.current}”
+                {change.affected.length > 0 &&
+                  ` (affects: ${change.affected.map((c) => c.text).join('; ')})`}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section>
         <h3>Still to confirm</h3>
         {questions.length ? (

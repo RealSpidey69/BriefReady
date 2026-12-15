@@ -17,6 +17,35 @@ class Entailment(Protocol):
     def classify(self, premise: str, hypothesis: str) -> EntailmentResult: ...
 
 
+NEGATIONS = {"not", "no", "never", "without", "cannot", "none", "nor"}
+MONTH_WORDS = {
+    "jan",
+    "january",
+    "feb",
+    "february",
+    "mar",
+    "march",
+    "apr",
+    "april",
+    "may",
+    "jun",
+    "june",
+    "jul",
+    "july",
+    "aug",
+    "august",
+    "sep",
+    "sept",
+    "september",
+    "oct",
+    "october",
+    "nov",
+    "november",
+    "dec",
+    "december",
+}
+
+
 class MockEntailment:
     """Conservative deterministic English demo rules; not a trained NLI model."""
 
@@ -68,9 +97,29 @@ class MockEntailment:
         def tokens(text):
             return set(re.findall(r"\b[\w-]+\b", text.lower())) - stop
 
-        def negated(text):
-            return bool(
-                re.search(r"\b(?:not|no|never|without|cannot)\b|n't", text, re.I)
+        def words_in_order(text):
+            return re.findall(r"[\w'’-]+", text.lower())
+
+        def negated_near(text, word):
+            """Whether a negation sits just before this word ("don't need UPI").
+
+            A negation elsewhere in the sentence ("works without errors")
+            is about something else and does not count.
+            """
+            sequence = words_in_order(text)
+            for index, token in enumerate(sequence):
+                if token != word:
+                    continue
+                window = sequence[max(0, index - 4) : index]
+                if any(w in NEGATIONS or w.endswith(("n't", "n’t")) for w in window):
+                    return True
+            return False
+
+        def has_date(text):
+            return bool(MONTH_WORDS & set(words_in_order(text))) or bool(
+                re.search(
+                    r"\b\d{4}-\d{1,2}-\d{1,2}\b|\b\d{1,2}/\d{1,2}/\d{2,4}\b", text
+                )
             )
 
         claim = tokens(hypothesis)
@@ -82,9 +131,20 @@ class MockEntailment:
             if not shared:
                 continue
             other_numbers = set(re.findall(r"\b\d[\d.-]*\b", clause))
-            if negated(clause) != negated(hypothesis) or (
+            # Opposite meaning: the shared subject is negated in one text only.
+            opposite = any(
+                negated_near(clause, word) != negated_near(hypothesis, word)
+                for word in shared
+            )
+            # Different values for the same thing: two different dates, or the
+            # same statement with a different number ("3 pages" / "5 pages").
+            # An unrelated number ("under 2 seconds") in a sentence that merely
+            # mentions the same word is not a conflict.
+            same_statement = (claim - numbers) <= words or len(shared) >= 2
+            different_numbers = bool(
                 numbers and other_numbers and numbers != other_numbers
-            ):
+            ) and ((has_date(clause) and has_date(hypothesis)) or same_statement)
+            if opposite or different_numbers:
                 return EntailmentResult(label="contradiction", confidence=1)
             if claim and claim <= words:
                 supported = True

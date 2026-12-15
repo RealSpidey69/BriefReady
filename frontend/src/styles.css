@@ -2894,3 +2894,102 @@ a.research-tag:hover {
   margin: 10px 0 24px;
   font-size: 0.875rem;
 }
+
+/* What changed after approval: before, now, evidence and what it affects. */
+.change-review {
+  margin: 4px 0 22px;
+  padding: 20px;
+  border: 1px solid var(--ink);
+  border-radius: 18px;
+  background: #fff;
+}
+
+.change-review h2 {
+  margin: 0 0 4px;
+  font-size: 1.125rem;
+}
+
+.change-review.revised {
+  padding: 12px 18px;
+  border-color: #d2d2d7;
+}
+
+.change-review.revised summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+
+.change-list {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.change-card {
+  padding: 16px;
+  border-radius: 14px;
+  background: #f5f5f7;
+}
+
+.change-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 10px;
+}
+
+.change-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid var(--ink);
+  border-radius: 999px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.change-card dl {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  gap: 6px 12px;
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+.change-card dt {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.change-card dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.change-card del {
+  color: var(--muted);
+}
+
+.change-affects {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #e5e5ea;
+}
+
+.change-affects .studio-step-label {
+  margin: 0 0 6px;
+}
+
+.change-affects ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9375rem;
+}

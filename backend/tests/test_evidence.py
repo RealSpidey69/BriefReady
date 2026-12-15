@@ -468,3 +468,38 @@ def test_live_provider_uses_nli_output_schema(monkeypatch):
     )
     assert LLMEntailment(provider).classify("Website", "Payments").label == "neutral"
     assert seen == [EntailmentResult.model_json_schema()]
+
+
+DONE_WHEN = (
+    "Project is done when functional testing confirms cake ordering, UPI "
+    "checkout, and slot booking work without errors, performance is under 2 "
+    "seconds, and security scan shows no critical issues."
+)
+
+
+@pytest.mark.parametrize(
+    ("premise", "claim", "label"),
+    [
+        # A negation or number elsewhere in a sentence is not a conflict.
+        (DONE_WHEN, "pay with UPI", "neutral"),
+        (DONE_WHEN, "pick a delivery slot", "neutral"),
+        (DONE_WHEN, "Live by 12 November 2027", "neutral"),
+        # Real conflicts are still caught.
+        ("We don't need UPI payments.", "pay with UPI", "contradiction"),
+        ("No UPI, card only.", "pay with UPI", "contradiction"),
+        (
+            "Home and Contact, live by 8 Nov 2099.",
+            "Live by 14 March 2099.",
+            "contradiction",
+        ),
+        (
+            "The total budget is 50000 rupees.",
+            "total budget is 40000 rupees",
+            "contradiction",
+        ),
+    ],
+)
+def test_conflicts_need_the_same_subject_not_just_a_shared_word(premise, claim, label):
+    from app.evidence.entailment import MockEntailment
+
+    assert MockEntailment().classify(premise, claim).label == label

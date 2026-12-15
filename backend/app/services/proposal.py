@@ -27,6 +27,7 @@ from app.schemas.proposal import (
     Requirement,
     VagueSpan,
 )
+from app.services.changes import ChangeReview
 from app.services.estimates import EstimateConflict, Estimates, money
 from app.services.plan import DONE_LABELS, Planner, phrase
 from app.services.storage import NotFoundError, Storage
@@ -74,6 +75,7 @@ class ProposalService:
                     estimate = None
             if estimate and not (estimate.included and estimate.estimated):
                 estimate = None
+            changes = ChangeReview(self.storage)._report(connection, brief).changes
 
         request = detail.original_request.text
         spans = _vague_spans(request, analysis.items if analysis else [], items)
@@ -149,6 +151,7 @@ class ProposalService:
             plan=phases,
             done_when=done_when,
             estimate=summary,
+            changes=changes,
             counts=ProposalCounts(
                 words_before=len(request.split()),
                 words_after=len(prompt.split()),

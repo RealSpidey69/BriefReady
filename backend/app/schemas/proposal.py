@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.schemas.changes import ScopeChange
+
 
 class VagueSpan(BaseModel):
     """A vague phrase in the original request, by Unicode character offsets."""
@@ -85,5 +87,7 @@ class ProposalView(BaseModel):
     plan: list[ProposalPhase] = Field(default_factory=list)
     done_when: list[str] = Field(default_factory=list)
     estimate: ProposalEstimate | None = None
+    # Scope changes since the brief was last approved (a revised plan).
+    changes: list[ScopeChange] = Field(default_factory=list)
     counts: ProposalCounts
     final_prompt: str
