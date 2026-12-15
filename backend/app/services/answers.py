@@ -19,9 +19,9 @@ MONTH = (
 )
 PATTERNS = {
     "deadline": re.compile(
-        rf"\b\d{{1,2}}(?:st|nd|rd|th)?\s+{MONTH}\b|\b{MONTH}\s+\d{{1,2}}\b"
-        rf"|\b{MONTH}\s+\d{{4}}\b|\b\d{{4}}-\d{{2}}-\d{{2}}\b"
-        r"|\b\d{1,2}/\d{1,2}/\d{2,4}\b"
+        rf"\b\d{{1,2}}(?:st|nd|rd|th)?[\s\-/]+{MONTH}\b|\b{MONTH}[\s\-/]+\d{{1,2}}\b"
+        rf"|\b{MONTH}[\s\-/]+\d{{4}}\b|\b\d{{4}}-\d{{2}}-\d{{2}}\b"
+        r"|\b\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}\b"
         r"|\bwithin\s+\d+\s+(?:days?|weeks?|months?)\b"
         r"|\b(?:launch|live|deadline|deliver(?:ed)?|ready)\b[^.!?\n]*\b(?:by|before|on)\b",
         re.I,

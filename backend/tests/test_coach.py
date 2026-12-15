@@ -253,3 +253,40 @@ def test_two_answers_that_disagree_are_named_and_can_be_changed(tmp_path):
             f"{base}/brief/approve", json={"revision": brief["revision"]}
         )
         assert approved.status_code == 200, approved.text
+
+
+def test_dates_in_every_common_format_are_read():
+    assert dates_in(
+        "Ready by 30-Oct-2026, or 30 Oct. 2027, Sept 5, 2027, 2099-1-31 or 30/10/2028."
+    ) == [
+        date(2026, 10, 30),
+        date(2027, 10, 30),
+        date(2027, 9, 5),
+        date(2099, 1, 31),
+        date(2028, 10, 30),
+    ]
+    # Words that only look like months, and impossible dates, are ignored.
+    assert dates_in("within 30 days 2027, or 31/02/2027") == []
+
+
+def test_a_past_date_in_any_format_is_never_offered():
+    # The live case: the AI wrote a date that had already passed this way.
+    provider = FakeProvider(
+        json.dumps(
+            {
+                "suggestions": [
+                    "The 2020 Diwali date is 14-Nov-2020; aim to be ready by "
+                    "13-Nov-2020.",
+                    "Live by 30/10/2020.",
+                    "Live by 30-Oct-2099.",
+                ]
+            }
+        )
+    )
+    result = coach(provider).check(REQUEST, "When?", "Deadline", {}, "soon")
+    assert result.suggestions == ["Live by 30-Oct-2099."]
+
+
+def test_hyphen_and_slash_dates_count_as_a_specific_deadline():
+    assert assess("Live by 30-Oct-2099.", "Deadline", {}).specific
+    assert assess("Live by 30/10/2099.", "Deadline", {}).specific
