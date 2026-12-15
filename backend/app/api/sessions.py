@@ -33,7 +33,7 @@ from app.schemas.plan import (
     PlanView,
 )
 from app.schemas.proposal import ProposalView
-from app.schemas.research import ResearchResult
+from app.schemas.research import ResearchResult, SuggestionAction
 from app.schemas.workspace import ActivityEntry, ReviewResult, WorkspaceSnapshot
 from app.services.analysis import AnalysisInputError, Analyzer
 from app.services.brief import BriefConflict, BriefService
@@ -43,7 +43,7 @@ from app.services.coach import AnswerCheck, AnswerCoach, AnswerText
 from app.services.estimates import EstimateConflict, Estimates
 from app.services.plan import PlanConflict, Planner
 from app.services.proposal import ProposalService
-from app.services.research import Researcher
+from app.services.research import Researcher, SuggestionError
 from app.services.sharing import ShareLink, Sharing
 from app.services.storage import NotFoundError, Storage
 from app.services.validation import Validator
@@ -102,6 +102,23 @@ def session_router(
             except NotFoundError as error:
                 raise HTTPException(status_code=404, detail=str(error)) from error
 
+        @router.post(
+            "/{session_id}/research/suggestions/{topic_id:path}",
+            response_model=ResearchResult,
+        )
+        def research_suggestion(session_id: str, topic_id: str, body: SuggestionAction):
+            """Ask a research suggestion as a question, or set it aside."""
+            try:
+                result = researcher.respond(session_id, topic_id, body.action)
+            except NotFoundError as error:
+                raise HTTPException(status_code=404, detail=str(error)) from error
+            except SuggestionError as error:
+                raise HTTPException(status_code=409, detail=str(error)) from error
+            if body.action == "ask":
+                # The new decision gets its question straight away.
+                clarifier.generate(session_id)
+            return result
+
     @router.get("/{session_id}/workspace", response_model=WorkspaceSnapshot)
     def restore_workspace(session_id: str, response: Response):
         try:
@@ -134,9 +151,7 @@ def session_router(
                     brief=briefs._view(connection, brief) if brief else None,
                     plan=plan if plan and (plan.milestones or plan.criteria) else None,
                     research=(
-                        researcher._latest(connection, session_id)
-                        if researcher
-                        else None
+                        researcher._view(connection, session_id) if researcher else None
                     ),
                 )
         except NotFoundError as error:
@@ -180,6 +195,12 @@ def session_router(
             ("Question", "question_settled_by_other_answer"): (
                 "Decision settled by another answer"
             ),
+            ("ResearchSuggestion", "research_suggestion_asked"): (
+                "Research suggestion asked"
+            ),
+            ("ResearchSuggestion", "research_suggestion_dismissed"): (
+                "Research suggestion marked not needed"
+            ),
             ("Session", "estimate_settings_set"): "Price settings updated",
             ("Milestone", "estimate_set"): "Estimate updated",
             ("Brief", "created"): "Draft brief built",
@@ -203,6 +224,8 @@ def session_router(
             description = descriptions.get((event.entity_type, event.action))
             if description and event.details.get("wording") == "suggested":
                 description += " (chose a suggested wording)"
+            if description and event.entity_type == "ResearchSuggestion":
+                description += f": {event.details.get('label', '')}".rstrip(": ")
             if description:
                 entries.append(
                     ActivityEntry(

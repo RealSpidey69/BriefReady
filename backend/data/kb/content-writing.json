@@ -15,22 +15,26 @@
     {
       "item_label": "project scope",
       "title": "Audience and purpose",
-      "question": "Who is the audience, and what should they be able to do after reading?"
+      "question": "Who is the audience, and what should they be able to do after reading?",
+      "why": "Writing for a clear reader and goal decides length, tone and structure."
     },
     {
       "item_label": "visual style",
       "title": "Tone and style",
-      "question": "What tone or editorial style guide should the draft follow?"
+      "question": "What tone or editorial style guide should the draft follow?",
+      "why": "A style guide keeps several pieces consistent and cuts editing rounds."
     },
     {
       "item_label": "content owner",
       "title": "Editorial ownership",
-      "question": "Who supplies source material and who signs off on the final copy?"
+      "question": "Who supplies source material and who signs off on the final copy?",
+      "why": "Writers depend on source material and a final sign-off, and both are common delays."
     },
     {
       "item_label": "approval process",
       "title": "Review and sign-off",
-      "question": "Who reviews and signs off each piece before it is published?"
+      "question": "Who reviews and signs off each piece before it is published?",
+      "why": "Unclear sign-off is the usual reason finished copy waits to be published."
     }
   ]
 }

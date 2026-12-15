@@ -3,32 +3,84 @@
   "name": "Mobile app",
   "terms": [
     "mobile app",
+    "mobile application",
     "android",
     "ios",
-    "iphone app"
+    "iphone",
+    "iphone app",
+    "phone app",
+    "play store",
+    "app store",
+    "app",
+    "apps"
+  ],
+  "exclude": [
+    "web app",
+    "web apps",
+    "webapp"
   ],
   "publisher": "Android Developers",
   "url": "https://developer.android.com/docs",
   "topics": [
     {
-      "item_label": "project scope",
-      "title": "Platforms and core tasks",
-      "question": "Which devices and core tasks should the first release support?"
+      "item_label": "platforms",
+      "title": "Platforms",
+      "question": "Should the first release be for Android, iPhone, or both?",
+      "why": "Supporting both platforms roughly doubles building and testing unless a cross-platform toolkit is chosen at the start.",
+      "source": {
+        "publisher": "Android Developers",
+        "url": "https://developer.android.com/docs"
+      }
+    },
+    {
+      "item_label": "offline use",
+      "title": "Offline use",
+      "question": "Does the app need to work without an internet connection, and what should still work offline?",
+      "why": "Offline support changes how data is stored and synced, so it is costly to add after launch.",
+      "source": {
+        "publisher": "Android Developers",
+        "url": "https://developer.android.com/topic/architecture/data-layer/offline-first"
+      }
+    },
+    {
+      "item_label": "login and accounts",
+      "title": "Login and accounts",
+      "question": "Do people need to sign in, and how, for example phone number with OTP, email or Google?",
+      "why": "Sign-in decides what personal data is stored and how it must be protected, and it touches every screen.",
+      "source": {
+        "publisher": "OWASP Cheat Sheet Series",
+        "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html"
+      }
+    },
+    {
+      "item_label": "push notifications",
+      "title": "Push notifications",
+      "question": "Should the app send notifications, and for which events?",
+      "why": "Notifications need a messaging service and a permission prompt, and the app stores review how they are used.",
+      "source": {
+        "publisher": "Firebase documentation",
+        "url": "https://firebase.google.com/docs/cloud-messaging"
+      }
+    },
+    {
+      "item_label": "app store publishing",
+      "title": "App store publishing",
+      "question": "Should we publish to the app stores under your developer accounts, or set those accounts up for you?",
+      "why": "Store listings need a developer account, privacy details and review time, which can delay launch if left late.",
+      "source": {
+        "publisher": "Android Developers",
+        "url": "https://developer.android.com/studio/publish"
+      }
     },
     {
       "item_label": "definition of done",
       "title": "Device testing",
-      "question": "Which devices and app flows should we test before release?"
-    },
-    {
-      "item_label": "deadline",
-      "title": "Release timing",
-      "question": "When should the first release be ready for review or submission?"
-    },
-    {
-      "item_label": "app store publishing",
-      "title": "Store publishing",
-      "question": "Should we publish to the app stores under your developer accounts, or set those accounts up for you?"
+      "question": "Which phones and app flows should we test before release?",
+      "why": "Testing on too few phones misses layout and speed problems on the cheaper devices many users have.",
+      "source": {
+        "publisher": "Android Developers",
+        "url": "https://developer.android.com/docs"
+      }
     }
   ]
 }

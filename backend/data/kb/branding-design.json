@@ -14,22 +14,26 @@
     {
       "item_label": "visual style",
       "title": "Visual direction",
-      "question": "Which existing brand assets and examples should guide the visual direction?"
+      "question": "Which existing brand assets and examples should guide the visual direction?",
+      "why": "Without agreed examples, design rounds turn into guessing what the client has in mind."
     },
     {
       "item_label": "project scope",
       "title": "Files and formats",
-      "question": "What brand assets and file formats should be delivered?"
+      "question": "What brand assets and file formats should be delivered?",
+      "why": "Brand work is judged by what is handed over; formats and files decide the size of the job."
     },
     {
       "item_label": "definition of done",
       "title": "Design review",
-      "question": "Who will approve the visuals, and what should they check?"
+      "question": "Who will approve the visuals, and what should they check?",
+      "why": "Naming who approves the visuals stops endless revision rounds."
     },
     {
       "item_label": "existing brand assets",
       "title": "Existing brand assets",
-      "question": "Do you have existing logos, colours or fonts we should keep or replace?"
+      "question": "Do you have existing logos, colours or fonts we should keep or replace?",
+      "why": "Keeping or replacing a logo, colours or fonts changes the whole job."
     }
   ]
 }

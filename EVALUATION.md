@@ -21,6 +21,19 @@ The copy/edit probe verifies the plain-text export before and after editing, and
 
 Seven synthetic cases and deterministic adapters cannot establish real-world entailment accuracy, LLM quality, or overall product safety. Review the [known limitations](LIMITATIONS.md).
 
+## Research retrieval (offline)
+
+`backend/eval/research.json` has 12 requests: four websites, four online shops (one in Hinglish), three mobile apps (one in Hinglish) and one shop app. Each lists the expected project types and two suggestions that must appear. Run it with `python backend/eval/research_eval.py` (add `--details`); it makes no network or AI calls.
+
+| Measured on 2026-12-15 | Before (one type per request) | After |
+| --- | ---: | ---: |
+| Project type exactly right | 5/12 | 12/12 |
+| Expected types found | 6/14 | 14/14 |
+| Types found that were expected | 6/8 | 14/14 |
+| Must-have suggestions offered | 5/22 | 22/22 |
+
+**The cases were written together with the new knowledge base, so the “after” column is a regression check, not held-out evidence.** The “before” column is the previous retrieval and knowledge base (`main` before this change) on the same cases. It found nothing for the clothes shop, gym app, salon app or shop app, treated shops as plain websites, and could not return a shop and an app together. Topic IDs did not exist then, so a must-have counts as met if the old entry had a topic with the same name.
+
 ## Independent cases (any provider)
 
 `backend/eval/independent.py` scores ten further hand-annotated requests that were written separately from the offline mock rules and were not used to tune them: a yoga booking app, a vague restaurant site, a logo with an approximate budget, an internal dashboard, a negated app request, Hinglish text, an embedded instruction, a blog retainer, a changed date, and a fully specified clinic site. Each case lists the requirements the client stated, phrases that must never become commitments (vague, approximate, negated or injected wording), and decisions that are missing.

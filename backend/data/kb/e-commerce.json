@@ -1,0 +1,99 @@
+{
+  "id": "e-commerce",
+  "name": "Online shop",
+  "terms": [
+    "online store",
+    "online shop",
+    "ecommerce",
+    "e-commerce",
+    "webshop",
+    "web shop",
+    "shopping cart",
+    "cart",
+    "checkout",
+    "order online",
+    "online order",
+    "online orders",
+    "order",
+    "orders",
+    "sell online",
+    "buy online",
+    "products",
+    "payment",
+    "payments",
+    "pay",
+    "upi",
+    "cash on delivery",
+    "delivery",
+    "home delivery"
+  ],
+  "exclude": [
+    "in order to",
+    "in order for",
+    "pay attention"
+  ],
+  "publisher": "GOV.UK",
+  "url": "https://www.gov.uk/online-and-distance-selling-for-businesses",
+  "topics": [
+    {
+      "item_label": "payment methods",
+      "title": "Payment methods",
+      "question": "Which payment methods should customers be able to use, for example UPI, cards or cash on delivery?",
+      "why": "Each payment method needs its own provider account and checkout step, so it has to be settled before checkout is built.",
+      "source": {
+        "publisher": "NPCI (UPI)",
+        "url": "https://www.npci.org.in/"
+      }
+    },
+    {
+      "item_label": "delivery area and charges",
+      "title": "Delivery area and charges",
+      "question": "Where will you deliver, and how should delivery charges and time slots work?",
+      "why": "Delivery rules change the checkout, the price customers see and what the shop promises, so they are hard to add later.",
+      "source": {
+        "publisher": "GOV.UK",
+        "url": "https://www.gov.uk/online-and-distance-selling-for-businesses"
+      }
+    },
+    {
+      "item_label": "returns and refunds",
+      "title": "Returns and refunds",
+      "question": "What is your policy for cancellations, returns and refunds?",
+      "why": "Customers need to know their cancellation and refund rights before they buy; without a policy, refunds get decided case by case after launch.",
+      "source": {
+        "publisher": "GOV.UK",
+        "url": "https://www.gov.uk/online-and-distance-selling-for-businesses"
+      }
+    },
+    {
+      "item_label": "product catalogue",
+      "title": "Product catalogue",
+      "question": "How many products will you sell at launch, and who will add and update them?",
+      "why": "The number of products and who manages them decides whether the shop needs an admin screen or bulk upload.",
+      "source": {
+        "publisher": "Google Merchant Center Help",
+        "url": "https://support.google.com/merchants/answer/7052112"
+      }
+    },
+    {
+      "item_label": "order notifications",
+      "title": "Order notifications",
+      "question": "How should customers and your team hear about new orders and status changes, for example email, SMS or WhatsApp?",
+      "why": "Customers expect an order confirmation and the shop must notice new orders; each channel needs its own setup.",
+      "source": {
+        "publisher": "GOV.UK",
+        "url": "https://www.gov.uk/online-and-distance-selling-for-businesses"
+      }
+    },
+    {
+      "item_label": "tax invoices",
+      "title": "Tax invoices",
+      "question": "Do customers need GST invoices, and is the business GST-registered?",
+      "why": "A GST-registered business may need to issue tax invoices with GST details, which changes how orders are recorded.",
+      "source": {
+        "publisher": "GST portal (Government of India)",
+        "url": "https://www.gst.gov.in/"
+      }
+    }
+  ]
+}

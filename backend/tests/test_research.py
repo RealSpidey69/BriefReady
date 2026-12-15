@@ -115,7 +115,7 @@ def test_fetch_uses_pinned_tls_and_rejects_redirect_or_oversize(monkeypatch, sta
 
 
 @pytest.mark.parametrize("live", [False, True])
-def test_research_is_opt_in_and_adds_only_open_decisions(tmp_path, monkeypatch, live):
+def test_research_is_opt_in_and_only_suggests(tmp_path, monkeypatch, live):
     db = tmp_path / "research.db"
     settings = Settings(
         database_path=db, research_enabled=True, research_web_enabled=live
@@ -138,11 +138,27 @@ def test_research_is_opt_in_and_adds_only_open_decisions(tmp_path, monkeypatch, 
         assert result["domain"] == "Web development"
         assert result["reference"]["publisher"] == "MDN Web Docs"
         assert result["web_status"] == ("available" if live else "disabled")
-        # Topics the analysis missed become open decisions, once.
-        assert result["added_decisions"] == ["Hosting and domain", "Maintenance"]
+        # Topics the analysis missed are suggestions, each with a reason and a
+        # source; nothing is added until the team asks.
+        suggested = {t["title"]: t for t in result["topics"]}
+        assert {"Hosting and domain", "Updates after launch", "Accessibility"} <= set(
+            suggested
+        )
+        for topic in result["topics"]:
+            assert topic["why"] and topic["source"]["url"].startswith("https://")
+            assert topic["status"] == "open" and topic["matched"] == "website"
         again = client.post(f"{root}/research").json()
-        assert again == {**result, "added_decisions": []}
+        assert again == result
         assert urls == ([URL, URL] if live else [])
+        unasked = client.post(f"{root}/questions/generate").json()
+        assert unasked["items"] == initial["items"]
+        for title in ("Hosting and domain", "Updates after launch"):
+            asked = client.post(
+                f"{root}/research/suggestions/{suggested[title]['id']}",
+                json={"action": "ask"},
+            ).json()
+        statuses = {t["title"]: t["status"] for t in asked["topics"]}
+        assert statuses["Updates after launch"] == "asked"
         state = client.post(f"{root}/questions/generate").json()
         assert state["items"][: len(initial["items"])] == initial["items"]
         added = state["items"][len(initial["items"]) :]
@@ -256,7 +272,11 @@ def test_research_after_questions_rewords_untouched_ones_and_answers_confirm(
         client.post(f"{root}/analyse")
         first = client.post(f"{root}/questions/generate").json()["questions"]
         assert first[0]["text"] == "Which pages do you need on day one?"
-        client.post(f"{root}/research")
+        research = client.post(f"{root}/research").json()
+        hosting_id = next(
+            t["id"] for t in research["topics"] if t["title"] == "Hosting and domain"
+        )
+        client.post(f"{root}/research/suggestions/{hosting_id}", json={"action": "ask"})
         state = client.post(f"{root}/questions/generate").json()
         texts = [q["text"] for q in state["questions"]]
         assert texts[0] == "Which pages and visitor tasks need to work on launch day?"

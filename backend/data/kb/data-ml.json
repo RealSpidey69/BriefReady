@@ -15,22 +15,26 @@
     {
       "item_label": "project scope",
       "title": "Data and outcome",
-      "question": "What outcome should the work produce, and which data is available?"
+      "question": "What outcome should the work produce, and which data is available?",
+      "why": "Model work depends on the data that actually exists; the goal must fit it."
     },
     {
       "item_label": "definition of done",
       "title": "Evaluation",
-      "question": "What baseline, metric, and evaluation data should define success?"
+      "question": "What baseline, metric, and evaluation data should define success?",
+      "why": "Without a baseline and a metric, nobody can say whether the model is good enough."
     },
     {
       "item_label": "content owner",
       "title": "Data ownership",
-      "question": "Who can provide the dataset and approve how it is used?"
+      "question": "Who can provide the dataset and approve how it is used?",
+      "why": "Data access and permission to use it are often the slowest step."
     },
     {
       "item_label": "data privacy",
       "title": "Data privacy",
-      "question": "Does the data include personal information, and what rules must we follow when handling it?"
+      "question": "Does the data include personal information, and what rules must we follow when handling it?",
+      "why": "Personal data brings legal duties that shape storage, access and what can be used."
     }
   ]
 }
