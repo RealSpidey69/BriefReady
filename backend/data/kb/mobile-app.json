@@ -10,14 +10,18 @@
     "iphone app",
     "phone app",
     "play store",
-    "app store",
+    "app store"
+  ],
+  "weak": [
     "app",
     "apps"
   ],
   "exclude": [
     "web app",
     "web apps",
-    "webapp"
+    "webapp",
+    "web-app",
+    "web-apps"
   ],
   "publisher": "Android Developers",
   "url": "https://developer.android.com/docs",

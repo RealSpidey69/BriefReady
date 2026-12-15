@@ -14,18 +14,22 @@
     "order online",
     "online order",
     "online orders",
-    "order",
-    "orders",
     "sell online",
     "buy online",
-    "products",
+    "cash on delivery"
+  ],
+  "weak": [
+    "order",
+    "orders",
+    "pay",
     "payment",
     "payments",
-    "pay",
     "upi",
-    "cash on delivery",
     "delivery",
-    "home delivery"
+    "home delivery",
+    "products",
+    "sell",
+    "selling"
   ],
   "exclude": [
     "in order to",

@@ -113,8 +113,10 @@ class Researcher:
     def _retrieve(self, text: str) -> list[tuple[KnowledgeEntry, str]]:
         """Up to two project types the request matches, best first.
 
-        Only a term in the request counts, so a hash collision can never bring
-        up an unrelated type. Specific types (shops, apps) come before the
+        Only words in the request count, so a hash collision can never bring
+        up an unrelated type. A strong term ("online store", "android") is
+        enough; weak words ("pay", "app") need two, or one when no other type
+        matched a strong term. Specific types (shops, apps) come before the
         general website type, then the most matched terms, then similarity.
         """
         found = []
@@ -123,14 +125,23 @@ class Researcher:
             for phrase in entry.exclude:
                 pattern = rf"(?<!\w){re.escape(phrase)}(?!\w)"
                 query = re.sub(pattern, " ", query, flags=re.I)
-            hits = [
-                match
-                for term in entry.terms
-                if (match := re.search(rf"(?<!\w){re.escape(term)}(?!\w)", query, re.I))
-            ]
-            if hits:
-                longest = max(hits, key=lambda match: len(match.group(0)))
-                found.append((index, len(hits), longest.group(0)))
+            strong, weak = (
+                [
+                    match
+                    for term in terms
+                    if (
+                        match := re.search(
+                            rf"(?<!\w){re.escape(term)}(?!\w)", query, re.I
+                        )
+                    )
+                ]
+                for terms in (entry.terms, entry.weak)
+            )
+            if strong or weak:
+                words = max(strong or weak, key=lambda match: len(match.group(0)))
+                found.append((index, len(strong), len(weak), words.group(0)))
+        any_strong = any(row[1] for row in found)
+        found = [row for row in found if row[1] or row[2] >= 2 or not any_strong]
         if not found:
             return []
         scores = cosine_similarity(
@@ -140,10 +151,11 @@ class Researcher:
             key=lambda row: (
                 self.entries[row[0]].generic,
                 -row[1],
+                -(row[1] + row[2]),
                 -scores[row[0]],
             )
         )
-        return [(self.entries[index], words) for index, _, words in found][:MAX_ENTRIES]
+        return [(self.entries[row[0]], row[3]) for row in found][:MAX_ENTRIES]
 
     def _latest(self, connection: Connection, session_id: str) -> ResearchResult | None:
         for source in reversed(
@@ -210,8 +222,11 @@ class Researcher:
                 for topic in entry.topics:
                     # Skip what the analysis already covers, unless the team
                     # already acted on this suggestion.
+                    # Between checklists only identical labels are the same
+                    # decision ("Order notifications" is not "Push
+                    # notifications").
                     if (topic.id not in known and covered(topic, labels)) or any(
-                        covered(topic, [other.item_label]) for other in topics
+                        other.item_label == topic.item_label for other in topics
                     ):
                         continue
                     topics.append(topic.model_copy(update={"matched": words}))

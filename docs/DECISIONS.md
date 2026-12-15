@@ -230,5 +230,7 @@
 - Each suggestion's state (asked or not needed) comes from audit events on a `ResearchSuggestion` entity, latest choice wins, so there is no new table and the history shows every choice. Sessions from before this change keep the decisions research already added.
 - Every curated topic carries its own reason and source page. AI topics carry a reason checked by the same rules as their question, and no link, because a model-written URL could be wrong or unsafe.
 - Retrieval returns up to two project types. Terms must appear in the request (so unrelated requests stay local), phrases such as “web app” or “in order to” are excluded from the type they would wrongly trigger, and specific types rank before the general website type.
+- Words that also appear in other projects (“pay”, “orders”, “delivery”, “products”, a bare “app”) are weak: a type needs two of them, or one when no other type matched a strong term. So “Gym members ke liye app chahiye” is an app, but “Portfolio website. I can pay ₹20k.” is only a website.
+- Between checklists, only identical labels count as the same decision, so a shop app keeps both “Order notifications” and “Push notifications”. Against the analysis's own items the looser word match still applies.
 - Source links are shown, not fetched; only the matched type's fixed reference URL can be fetched for the optional live excerpt, under the existing allow-list.
 

@@ -7,10 +7,12 @@
     "web development",
     "web app",
     "webapp",
+    "web-app",
     "landing page",
     "web page",
     "webpage"
   ],
+  "generic": true,
   "publisher": "MDN Web Docs",
   "url": "https://developer.mozilla.org/en-US/docs/Learn_web_development",
   "topics": [
@@ -74,6 +76,5 @@
         "url": "https://www.w3.org/WAI/fundamentals/accessibility-intro/"
       }
     }
-  ],
-  "generic": true
+  ]
 }

@@ -31,6 +31,9 @@ class KnowledgeEntry(BaseModel):
     id: str
     name: str
     terms: list[str]
+    # Words that hint at this type but also appear elsewhere ("pay", "app"):
+    # two are needed, or one when no other type matched a strong term.
+    weak: list[str] = Field(default_factory=list)
     # Phrases that contain a term but mean something else ("web app").
     exclude: list[str] = Field(default_factory=list)
     # A general entry (websites) ranks after specific ones (shops, apps).

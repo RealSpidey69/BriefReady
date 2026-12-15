@@ -10,5 +10,13 @@
   {"id": "app-gym", "request": "Gym members ke liye app chahiye, sirf class timetable dikhana hai.", "domains": ["Mobile app"], "topics": ["mobile-app/platforms", "mobile-app/push-notifications"]},
   {"id": "app-salon", "request": "An app for my salon so clients can book appointments from their phone.", "domains": ["Mobile app"], "topics": ["mobile-app/login-and-accounts", "mobile-app/app-store-publishing"]},
   {"id": "app-field", "request": "Android app for our field staff to log site visits, even where there is no signal.", "domains": ["Mobile app"], "topics": ["mobile-app/offline-use", "mobile-app/platforms"]},
-  {"id": "app-shop", "request": "A shopping app for my cake shop where customers pay with UPI and get delivery updates.", "domains": ["Online shop", "Mobile app"], "topics": ["e-commerce/delivery-area-and-charges", "mobile-app/push-notifications"]}
+  {"id": "app-shop", "request": "A shopping app for my cake shop where customers pay with UPI and get delivery updates.", "domains": ["Online shop", "Mobile app"], "topics": ["e-commerce/delivery-area-and-charges", "mobile-app/push-notifications"]},
+  {"id": "neg-portfolio-pay", "request": "Portfolio website. I can pay ₹20k.", "domains": ["Web development"], "topics": []},
+  {"id": "neg-logo-delivery", "request": "Design a logo, delivery in two weeks.", "domains": ["Branding and design"], "topics": []},
+  {"id": "neg-dashboard-orders", "request": "A dashboard to track orders.", "domains": ["Data and ML"], "topics": []},
+  {"id": "neg-newsletter-products", "request": "A newsletter about our products.", "domains": ["Content writing"], "topics": []},
+  {"id": "neg-web-app-hyphen", "request": "A web-app for tasks.", "domains": ["Web development"], "topics": []},
+  {"id": "neg-app-launch-page", "request": "Landing page for my app launch.", "domains": ["Web development"], "topics": []},
+  {"id": "neg-blog-pay", "request": "A blog where readers can pay for premium posts.", "domains": ["Content writing"], "topics": []},
+  {"id": "neg-application-form", "request": "Please fill in the application form in order to apply.", "domains": [], "topics": []}
 ]

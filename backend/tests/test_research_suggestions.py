@@ -27,9 +27,15 @@ def researcher(tmp_path):
     [
         (SHOP, ["Online shop"]),
         (
-            "A website for my bakery where people can order cakes",
+            "A website for my bakery where people can order cakes and pay online",
             ["Online shop", "Web development"],
         ),
+        # One weak word beside a stronger type is not enough.
+        ("Portfolio website. I can pay ₹20k.", ["Web development"]),
+        ("Design a logo, delivery in two weeks.", ["Branding and design"]),
+        ("A dashboard to track orders.", ["Data and ML"]),
+        ("A web-app for tasks.", ["Web development"]),
+        ("Landing page for my app launch.", ["Web development"]),
         (
             "An app for my cake shop where customers pay with UPI",
             ["Online shop", "Mobile app"],
@@ -43,6 +49,19 @@ def researcher(tmp_path):
 )
 def test_retrieval_finds_the_right_project_types(researcher, request_text, domains):
     assert [entry.name for entry, _ in researcher._retrieve(request_text)] == domains
+
+
+def test_a_shop_app_keeps_both_kinds_of_notifications(researcher, tmp_path):
+    from app.schemas.domain import SessionCreate
+
+    sid = researcher.storage.create_session(
+        SessionCreate(
+            original_request="A shopping app for my cake shop where customers "
+            "pay with UPI and get delivery updates."
+        )
+    ).session.id
+    titles = [t.title for t in researcher.run(sid).topics]
+    assert "Order notifications" in titles and "Push notifications" in titles
 
 
 def test_every_curated_suggestion_has_a_reason_and_its_own_source(researcher):
