@@ -330,7 +330,11 @@ export default function Studio({
                     disabled={!reachable(n) || !!busy}
                     onClick={() => setScreen(n)}
                   >
-                    {n} {name}
+                    <span className="step-num" aria-hidden="true">
+                      {n < screen ? '✓' : n}
+                    </span>
+                    <span className="sr-only">Step {n}: </span>
+                    {name}
                   </button>
                 </li>
               );
@@ -678,33 +682,37 @@ function Describe({
       {notice}
       <div className="studio-extras">
         <Dictation disabled={!!busy} onUse={(original) => setText(original)} />
-        <details className="capture-option">
+        <details className="capture-option browser-dictation">
           <summary>It’s in another language</summary>
-          <p className="result-note">
-            Keep the original above. Add an English translation here; quotes
-            still come from the original.
-          </p>
-          <label htmlFor="translation">English translation</label>
-          <textarea
-            id="translation"
-            dir="auto"
-            rows={3}
-            value={translation}
-            disabled={!!busy}
-            onChange={(event) => {
-              setTranslation(event.target.value);
-              setTranslationChecked(false);
-            }}
-          />
-          <label className="capture-check">
-            <input
-              type="checkbox"
-              checked={translationChecked}
-              disabled={!!busy || !translation.trim()}
-              onChange={(event) => setTranslationChecked(event.target.checked)}
+          <div className="browser-dictation-body capture-body">
+            <p className="result-note">
+              Keep the original above. Add an English translation here; quotes
+              still come from the original.
+            </p>
+            <label htmlFor="translation">English translation</label>
+            <textarea
+              id="translation"
+              dir="auto"
+              rows={3}
+              value={translation}
+              disabled={!!busy}
+              onChange={(event) => {
+                setTranslation(event.target.value);
+                setTranslationChecked(false);
+              }}
             />
-            I checked this translation
-          </label>
+            <label className="capture-check">
+              <input
+                type="checkbox"
+                checked={translationChecked}
+                disabled={!!busy || !translation.trim()}
+                onChange={(event) =>
+                  setTranslationChecked(event.target.checked)
+                }
+              />
+              I checked this translation
+            </label>
+          </div>
         </details>
       </div>
     </>
