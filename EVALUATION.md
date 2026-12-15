@@ -35,48 +35,60 @@ make eval-independent PROVIDER=groq      # free tier; needs GROQ_API_KEY in .env
 
 On Windows: `.venv\Scripts\python backend/eval/independent.py --provider gemini`. Add `--details` for per-case results. A live run makes about twenty provider calls.
 
-Measured on 2026-12-10 with the offline mock provider:
+Measured on 2026-12-15 with the offline mock provider, after the follow-up and approximate-wording changes:
 
 | Measured quantity | Raw mock output | BriefReady workflow |
 | --- | ---: | ---: |
 | Stated requirements found | 18/32 (56.3%) | 18/32 (56.3%) |
-| Found with the expected label | 12/32 (37.5%) | 12/32 (37.5%) |
+| Found with the expected label | 12/32 (37.5%) | 13/32 (40.6%) |
 | Missing decisions raised | 25/29 (86.2%) | 25/29 (86.2%) |
 | Supported commitments | 7 | 6 |
-| Unsupported commitments | 1/8 | 1/7 |
-| Brief approval refused | n/a | 5/10 cases |
+| Unsupported commitments | 1/8 | 0/6 |
+| Brief approval refused | n/a | 6/10 cases |
 
 What this shows and does not show:
 
 - The offline rules find about half of what clients state and raise most missing decisions. The Groq results below show how much a live model adds.
-- The raw and workflow columns barely differ because the mock is already conservative, so the gates have little to remove. The Groq run below is where the gates matter.
-- Both paths committed one unsupported item: the mock confirms “Budget 20k tak” (Hindi for “up to 20k”) as an exact budget, and the workflow approved it. The approximation word is not English, so neither the mock nor the offline evidence checker recognises it. It is reported rather than patched, because changing the rules to fit an evaluation case would make the case no longer independent.
-- Approval was refused in five cases. Three are correct refusals (a vague request, an embedded instruction, and a contradictory date). In the blog and clinic cases the mock confirmed nothing to approve, which is a coverage limit of the offline rules.
+- The one unsupported item in raw output is “Budget 20k tak” (Hindi for “up to 20k”), confirmed as an exact budget. On 2026-12-10 the workflow approved it too. It now keeps that item unclear, because an approximation word beside a quoted amount counts as vague wording. **This case prompted the fix, so it no longer tests that rule independently.**
+- That is also why approval is refused in six cases instead of five: the tuition brief no longer has its budget to approve. Three refusals are correct (a vague request, an embedded instruction and a contradictory date); in the others the mock confirmed too little to approve, a coverage limit of the offline rules.
 - Ten hand-annotated cases are a sanity check, not a benchmark. Annotation is by one author, and phrase matching is approximate.
 
 ### Live run: Groq free tier
 
-Measured on 2026-12-11 with Groq (`openai/gpt-oss-120b`, free tier) on the same ten cases. Evidence checking still used the offline checker (`EVIDENCE_BACKEND=mock`). The free tier allows 8,000 tokens per minute, so the run paused about 35 seconds between cases; there were no provider failures.
+Measured on 2026-12-15 with Groq (`openai/gpt-oss-120b`, free tier) on the same ten cases, after the follow-up, research and conflict-check changes. Evidence checking used the offline checker (`EVIDENCE_BACKEND=mock`) and the Gemini backup was off, so only Groq was measured. The run paused 35 seconds between cases (`--pause 35`); there were no provider failures.
 
 | Measured quantity | Raw Groq output | Groq in the BriefReady workflow |
 | --- | ---: | ---: |
 | Stated requirements found | 32/32 (100%) | 31/32 (96.9%) |
-| Found with the expected label | 29/32 (90.6%) | 30/32 (93.8%) |
-| Missing decisions raised | 23/29 (79.3%) | 23/29 (79.3%) |
-| Supported commitments | 34 | 29 |
-| Commitments scored unsupported | 5/39 (12.8%) | 3/32 (9.4%) |
-| Brief approval refused | n/a | 2/10 cases |
+| Found with the expected label | 29/32 (90.6%) | 31/32 (96.9%) |
+| Missing decisions raised | 26/29 (89.7%) | 22/29 (75.9%) |
+| Supported commitments | 32 | 21 |
+| Commitments scored unsupported | 5/37 (13.5%) | 2/23 (8.7%) |
+| Brief approval refused | n/a | 3/10 cases |
 
 What this shows:
 
-- A live model finds nearly everything the client stated (32/32, against 18/32 for the offline rules), so the analysis step stops being the bottleneck.
-- The workflow removed unsupported commitments that raw output kept. In the embedded-instruction case raw Groq output committed two unsupported items; the workflow flagged the injection and refused to approve that brief.
-- Re-checking the three commitments the workflow scored unsupported showed:
-  - **Negated app — scoring artifact, not an error.** Groq recorded “No Mobile App: We do not need a mobile app”, which is accurate. The scorer counts any quote overlapping “mobile app” as unsupported. Corrected count: **2 of 32**.
-  - **Hinglish budget — real miss.** “Budget 20k tak” (“up to 20k”) was approved as an exact budget. The offline rules make the same mistake: neither the prompt nor the offline checker recognises non-English words for “about” or “up to”.
-  - **Changed date — real miss.** “Ready by 1 June 2027. Actually, the launch is 15 July 2027 now.” Both dates were approved as separate fields, so the cancelled date slipped through. The offline checker does not notice when a later sentence replaces an earlier one.
-- The other refusal was the dental-clinic case. The saved results record only that approval returned 409, not which field the checker rejected, so the cause has not been confirmed.
-- Ten hand-annotated cases from one author, scored by approximate phrase matching, are a sanity check rather than a benchmark. Re-running can give slightly different numbers because model output varies between calls.
+- A live model finds nearly everything the client stated, and the workflow cuts unsupported commitments from 5 to 2. In the embedded-instruction case raw output committed two unsupported items; the workflow refused that brief.
+- The two commitments scored unsupported:
+  - **Negated app — scoring artifact, not an error.** Groq recorded that no mobile app is needed, which is accurate, but the scorer counts any quote overlapping “mobile app” as unsupported.
+  - **Changed date — real miss, unchanged.** “Ready by 1 June 2027. Actually, the launch is 15 July 2027 now.” The cancelled date was still approved. The offline checker does not notice when a later sentence replaces an earlier one.
+- **Hinglish budget — fixed.** “Budget 20k tak” was approved as exact on 2026-12-11; this time the workflow did not approve it (see the note above: the case is no longer independent for this rule).
+- Approval was refused for the yoga, embedded-instruction and dental-clinic briefs. Only the embedded instruction is a known-correct refusal; the saved results record a 409 but not which field was rejected, so the other two causes are not confirmed.
+- The workflow raised fewer missing decisions than raw output (22 against 26 of 29) because questions are asked only for items still open after analysis. Model output varies between calls, so re-running gives slightly different numbers.
+- On 2026-12-11, before these changes, the workflow scored 3 of 32 commitments unsupported and refused 2 of 10 briefs.
 
-To repeat the run, put `GROQ_API_KEY` in `.env` and run `make eval-independent PROVIDER=groq` (or `python backend/eval/independent.py --provider groq`). On the free tier, run it when no other Groq requests are in flight; if later cases fail with rate-limit errors, wait a minute and run again.
+### Mixed-language regression set
+
+`backend/eval/mixed_language.json` holds six more requests: Hinglish budgets and deadlines (“lagbhag 30 hazaar”, “Diwali se pehle”), a hedged extra (“shayad blog bhi”), a Hinglish negation, an English budget cap and conflicting dates. **It was written after the rules and uses the same words, so it is a regression check, not held-out evidence.** Run it with `--cases mixed_language.json`.
+
+| Measured on 2026-12-15 | Mock workflow | Raw Groq | Groq in the workflow |
+| --- | ---: | ---: | ---: |
+| Stated requirements found | 11/14 | 13/14 | 14/14 |
+| Missing decisions raised | 10/12 | 10/12 | 10/12 |
+| Commitments scored unsupported | 1/5 | 1/15 | 1/16 |
+| Brief approval refused | 3/6 | n/a | 0/6 |
+
+The one unsupported commitment is the same everywhere: in “Login nahi chahiye” (“no login needed”) the login was confirmed as a feature. Neither the rules nor the offline checker recognise Hindi negation; it is reported rather than patched.
+
+To repeat the run, put `GROQ_API_KEY` in `.env` and run `python backend/eval/independent.py --provider groq --pause 35` (add `--cases mixed_language.json` for the second set). On the free tier, run it when no other Groq requests are in flight; if later cases fail with rate-limit errors, wait a minute and run again.
 
