@@ -8,7 +8,7 @@ the same rules and is only an offer. Nothing counts until the person saves it.
 
 import json
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from importlib.resources import files
 
 from pydantic import BaseModel, Field
@@ -52,30 +52,53 @@ EXAMPLES = {
     "design": ["Warm pastel colours with a clean, minimal layout."],
 }
 MAX_SUGGESTION = 300
+# Day, month and year written in the common ways: "20 Oct 2027", "20-Oct-2027",
+# "October 20, 2027", "2027-10-20", and numeric "20/10/2027" (day first).
+SEP = r"[\s\-/.,]+"
 DATES = re.compile(
-    r"\b(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9})\.?,?\s+(\d{4})\b"
-    r"|\b([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b"
-    r"|\b(\d{4})-(\d{2})-(\d{2})\b"
+    rf"\b(?P<d1>\d{{1,2}})(?:st|nd|rd|th)?{SEP}(?P<m1>[A-Za-z]{{3,9}}){SEP}(?P<y1>\d{{4}})\b"
+    rf"|\b(?P<m2>[A-Za-z]{{3,9}}){SEP}(?P<d2>\d{{1,2}})(?:st|nd|rd|th)?{SEP}(?P<y2>\d{{4}})\b"
+    r"|\b(?P<y3>\d{4})-(?P<m3>\d{1,2})-(?P<d3>\d{1,2})\b"
+    r"|\b(?P<d4>\d{1,2})[/.\-](?P<m4>\d{1,2})[/.\-](?P<y4>\d{4})\b"
 )
+MONTHS = {
+    name: number
+    for number, name in enumerate(
+        [
+            "jan",
+            "feb",
+            "mar",
+            "apr",
+            "may",
+            "jun",
+            "jul",
+            "aug",
+            "sep",
+            "oct",
+            "nov",
+            "dec",
+        ],
+        start=1,
+    )
+}
 
 
 def dates_in(text: str) -> list[date]:
-    """Full dates written in an answer ("20 Oct 2027", "October 20, 2027")."""
+    """Full dates written in an answer, in any of the common formats."""
     found = []
     for match in DATES.finditer(text):
-        day, month, year = (
-            match.group(1, 2, 3)
-            if match.group(1)
-            else (match.group(5), match.group(4), match.group(6))
-            if match.group(4)
-            else (match.group(9), match.group(8), match.group(7))
-        )
-        for pattern in ("%d %B %Y", "%d %b %Y", "%d %m %Y"):
-            try:
-                found.append(datetime.strptime(f"{day} {month} {year}", pattern).date())
+        parts = match.groupdict()
+        for n in "1234":
+            if parts[f"y{n}"]:
+                day, month, year = parts[f"d{n}"], parts[f"m{n}"], parts[f"y{n}"]
                 break
-            except ValueError:
-                continue
+        month_number = (
+            int(month) if month.isdigit() else MONTHS.get(month[:3].casefold())
+        )
+        try:
+            found.append(date(int(year), month_number or 0, int(day)))
+        except (TypeError, ValueError):
+            continue
     return found
 
 
