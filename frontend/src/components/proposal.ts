@@ -1,3 +1,16 @@
+/** A change to agreed scope since the brief was last approved. */
+export type ScopeChange = {
+  item_id: string;
+  label: string;
+  kind: 'corrected' | 'answered';
+  previous: string | null;
+  current: string;
+  evidence: string;
+  changed_at: string;
+  affected: { kind: 'step' | 'check'; text: string }[];
+  new_scope: boolean;
+};
+
 export type Proposal = {
   generated_on: string;
   status: 'DRAFT - not approved' | 'APPROVED';
@@ -30,6 +43,7 @@ export type Proposal = {
     }[];
   }[];
   done_when: string[];
+  changes?: ScopeChange[];
   estimate?: {
     currency: string;
     day_rate: number | null;

@@ -7,6 +7,7 @@ from app.evidence.types import SessionValidation
 from app.llm.mock import MockProvider
 from app.schemas.analysis import AnalysisResult
 from app.schemas.brief import BriefEdit, BriefRevision, BriefView
+from app.schemas.changes import ChangeReport
 from app.schemas.clarification import (
     ClarificationResult,
     ClarificationState,
@@ -36,6 +37,7 @@ from app.schemas.research import ResearchResult
 from app.schemas.workspace import ActivityEntry, ReviewResult, WorkspaceSnapshot
 from app.services.analysis import AnalysisInputError, Analyzer
 from app.services.brief import BriefConflict, BriefService
+from app.services.changes import ChangeReview
 from app.services.clarification import ClarificationConflict, Clarifier
 from app.services.coach import AnswerCheck, AnswerCoach, AnswerText
 from app.services.estimates import EstimateConflict, Estimates
@@ -184,7 +186,11 @@ def session_router(
             ("Brief", "refined"): "Brief refreshed",
             ("Brief", "edited"): "Brief wording edited",
             ("Brief", "approved"): "Brief approved",
-            ("Brief", "approval_invalidated"): "Brief approval invalidated",
+            ("Brief", "approval_invalidated"): "Scope changed after approval",
+            ("Milestone", "approval_carried_over"): "Commitment carried over unchanged",
+            ("AcceptanceCriterion", "approval_carried_over"): (
+                "Commitment carried over unchanged"
+            ),
             ("Milestone", "approved"): "Milestone approved",
             ("Milestone", "edited"): "Milestone revised",
             ("Milestone", "rejected"): "Milestone rejected",
@@ -314,6 +320,15 @@ def session_router(
             return proposals.build(session_id)
         except NotFoundError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
+
+    @router.get("/{session_id}/changes", response_model=ChangeReport)
+    def changes(session_id: str):
+        """What changed in agreed scope since the brief was last approved."""
+        try:
+            storage.get_session(session_id)
+        except NotFoundError as error:
+            raise HTTPException(status_code=404, detail="Session not found") from error
+        return ChangeReview(storage).report(session_id)
 
     @router.get("/{session_id}/brief/export", response_class=PlainTextResponse)
     def export_brief(session_id: str, format: Literal["text", "markdown"] = "text"):

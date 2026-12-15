@@ -3,6 +3,7 @@ import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { savedSession, saveSession } from '../session';
 import ActivityTimeline from './ActivityTimeline';
+import ChangeList from './ChangeList';
 import AnswerHelp, { type AnswerCheck } from './AnswerHelp';
 import AnswererChoice from './AnswererChoice';
 import BrowserVoiceCapture from './BrowserVoiceCapture';
@@ -12,7 +13,7 @@ import PriceTimeline from './PriceTimeline';
 import ProposalDocument from './ProposalDocument';
 import VoiceCapture from './VoiceCapture';
 import { savedAnswerer, type Answerer } from './answerer';
-import { proposalDate, type Proposal } from './proposal';
+import { proposalDate, type Proposal, type ScopeChange } from './proposal';
 
 const EXAMPLE =
   'Hi, I run a small bakery in Pune. I need an online store where customers can order cakes, pay with UPI, and pick a delivery slot. Should work on phones. Budget is around 40k and we want it before Diwali.';
@@ -1123,6 +1124,7 @@ function Approve({
 }) {
   const [brief, setBrief] = useState<Brief | null>(null);
   const [preview, setPreview] = useState<PreviewStep[]>([]);
+  const [changes, setChanges] = useState<ScopeChange[]>([]);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [help, setHelp] = useState<AnswerCheck | null>(null);
@@ -1144,6 +1146,10 @@ function Approve({
     setPreview(
       await call<PreviewStep[]>(`/sessions/${sessionId}/plan/preview`),
     );
+    const report = await call<{ changes: ScopeChange[] }>(
+      `/sessions/${sessionId}/changes`,
+    ).catch(() => ({ changes: [] }));
+    setChanges(report.changes);
   }, [sessionId]);
 
   useEffect(() => {
@@ -1216,6 +1222,16 @@ function Approve({
       <p className="studio-sub">
         This is what you’re agreeing to build. Fix any wording, then approve.
       </p>
+      {!!changes.length && (
+        <section className="change-review" aria-labelledby="what-changed">
+          <h2 id="what-changed">What changed since you approved</h2>
+          <p className="studio-muted">
+            Only the commitments these changes affect need approving again; the
+            rest keep their approval.
+          </p>
+          <ChangeList changes={changes} pending />
+        </section>
+      )}
       <p className="studio-step-label">AGREED</p>
       {agreed.length ? (
         <ul className="studio-list">
@@ -1337,7 +1353,7 @@ function Approve({
           disabled={!!busy || !agreed.length}
           onClick={() => void approve()}
         >
-          Approve brief and plan ✓
+          {changes.length ? 'Approve changes ✓' : 'Approve brief and plan ✓'}
         </button>
       </div>
     </>
@@ -1393,6 +1409,25 @@ function Use({
     }
   }
 
+  async function downloadPlan() {
+    // The brief and plan as Markdown, with any changes since approval.
+    const response = await apiFetch(
+      `/sessions/${sessionId}/brief/export?format=markdown`,
+    );
+    if (!response.ok) {
+      setStatus('The plan could not be downloaded. Try again.');
+      return;
+    }
+    const url = URL.createObjectURL(
+      new Blob([await response.text()], { type: 'text/markdown' }),
+    );
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'briefready-plan.md';
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
   function download() {
     if (!proposal) return;
     const title = document.title;
@@ -1408,6 +1443,15 @@ function Use({
   return (
     <>
       <h1>Ready to use</h1>
+      {!!proposal.changes?.length && (
+        <details className="change-review revised">
+          <summary>
+            Revised after approval · {proposal.changes.length}{' '}
+            {proposal.changes.length === 1 ? 'change' : 'changes'}
+          </summary>
+          <ChangeList changes={proposal.changes} pending={false} />
+        </details>
+      )}
       <p className="studio-sub">
         Your {counts.words_before}-word request is now {counts.confirmed} agreed
         requirements
@@ -1450,9 +1494,18 @@ function Use({
         <p className="studio-muted">
           Turn the same brief into a proposal you can send them.
         </p>
-        <button type="button" className="button ghost" onClick={download}>
-          Download PDF proposal
-        </button>
+        <div className="studio-links">
+          <button type="button" className="button ghost" onClick={download}>
+            Download PDF proposal
+          </button>
+          <button
+            type="button"
+            className="button ghost"
+            onClick={() => void downloadPlan()}
+          >
+            Download plan (.md)
+          </button>
+        </div>
         <PriceTimeline
           sessionId={sessionId}
           onSaved={() => setPlanVersion((value) => value + 1)}

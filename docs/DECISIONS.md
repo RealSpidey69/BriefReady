@@ -203,3 +203,9 @@
 - The AI checklist covers any project type, but only as suggestions: at most 3 topics, asked once per request, filtered by rules (no duplicates of existing decisions, one plain question, no injected instructions), and added as Missing decisions with no evidence. Only an answer can make them agreed.
 - The AI is called outside the database transaction, so a slow provider never holds the database; the duplicate check runs again when writing.
 - Nothing is fetched from the web for this; the curated web excerpt stays optional and off by default.
+
+## Reviewing scope changes after approval
+
+- The change review is built from records that already exist: `answer_corrected` and answer audit events (with the earlier and new client messages), the original analysis for still-open wording, and the last approved plan, whose rows are kept when a new plan version is made. No new table or migration.
+- Approval is carried over only for commitments whose requirement had no answer change and whose agreed wording is identical (custom step or check wording is kept as approved). Everything else is proposed again, so fresh approval covers exactly what changed, and the history shows which commitments were carried over.
+- The report compares against the most recent approval: before re-approval it lists changes since that approval; after re-approval it lists what changed between the last two approvals, so the revised plan and its exports carry the record.

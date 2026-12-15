@@ -149,6 +149,16 @@ Choose **Open the workspace** (or **Try the example**) on the landing page. The 
 
 The progress bar returns to earlier steps. **New request** starts again; a reload restores the current request. Evidence checks are unchanged: answers are still checked against the client’s words, and nothing is agreed until you approve. Research, when enabled, runs automatically after analysis and adds its questions to step 2.
 
+### What changed after approval
+
+If an answer changes, or a still-open question is answered, after the brief and plan were approved, the brief goes back to draft and the Approve step shows **What changed since you approved**. Each change shows:
+
+- **Before**: the earlier answer, or the client's original wording if the question was still open, struck through.
+- **Now**: the new answer, with the evidence (client answer and date).
+- **Affects**: the steps and checks from the last approved plan that depend on it, marked **Needs fresh approval**, or **Adds new scope** for a newly answered decision.
+
+The button reads **Approve changes**. Only the affected commitments need approving again: steps and checks whose requirement and wording did not change keep their approval (recorded as “Commitment carried over unchanged”). On the Use step, **Revised after approval** lists the changes, and the PDF proposal and **Download plan (.md)** (`GET /sessions/SESSION_ID/brief/export?format=markdown`) include a “Changes since last approval” section. The report itself is `GET /sessions/SESSION_ID/changes`.
+
 ### Price and timeline (optional)
 
 On the **Use** screen, **Add a price and timeline** lets the freelancer add their own estimate to the proposal. BriefReady never makes up effort or cost.

@@ -8,7 +8,7 @@ const request =
 type Call = { url: string; method: string; body: unknown };
 
 /** A small fake of the backend that follows the real request order. */
-function fakeServer({ busy = 0, research = false } = {}) {
+function fakeServer({ busy = 0, research = false, changed = false } = {}) {
   // busy: how many AI analyses refuse before one succeeds.
   let refusals = busy;
   let quick = false;
@@ -199,6 +199,30 @@ function fakeServer({ busy = 0, research = false } = {}) {
       }
       return json({ also_updated: [] });
     }
+    if (url.endsWith('/changes'))
+      return json({
+        approved_at: changed ? '2026-12-14T10:00:00Z' : null,
+        changes: changed
+          ? [
+              {
+                item_id: 'i2',
+                label: 'Deadline',
+                kind: 'corrected',
+                previous: 'Live by 20 October 2027.',
+                current: 'Live by 1 November 2027.',
+                evidence: 'Client answer',
+                changed_at: '2026-12-15T09:30:00Z',
+                affected: [
+                  {
+                    kind: 'check',
+                    text: 'Verify delivery against the client requirement: Live by 20 October 2027.',
+                  },
+                ],
+                new_scope: false,
+              },
+            ]
+          : [],
+      });
     if (url.endsWith('/brief/refine')) return json(brief());
     if (url.endsWith('/plan/preview'))
       return json([
@@ -545,6 +569,56 @@ describe('guided workspace', () => {
       'https://developer.mozilla.org/en-US/docs/Learn_web_development',
     );
     expect(screen.getByText('Suggested by AI')).toBeInTheDocument();
+  });
+
+  it('shows what changed since approval before approving again', async () => {
+    const { fetcher } = fakeServer({ changed: true });
+    vi.stubGlobal('fetch', fetcher);
+    render(<Studio />);
+    fireEvent.change(screen.getByLabelText('Your request'), {
+      target: { value: request },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Find what’s missing →' }),
+    );
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Continue without answering the rest',
+      }),
+    );
+    const panel = await screen.findByRole('region', {
+      name: 'What changed since you approved',
+    });
+    expect(panel).toHaveTextContent('Changed answer');
+    expect(panel).toHaveTextContent('Before“Live by 20 October 2027.”');
+    expect(panel).toHaveTextContent('Now“Live by 1 November 2027.”');
+    expect(panel).toHaveTextContent('Needs fresh approval');
+    expect(
+      screen.getByRole('button', { name: 'Approve changes ✓' }),
+    ).toBeInTheDocument();
+  });
+
+  it('has no change panel on a first approval', async () => {
+    const { fetcher } = fakeServer();
+    vi.stubGlobal('fetch', fetcher);
+    render(<Studio />);
+    fireEvent.change(screen.getByLabelText('Your request'), {
+      target: { value: request },
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Find what’s missing →' }),
+    );
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Continue without answering the rest',
+      }),
+    );
+    expect(
+      await screen.findByRole('button', { name: 'Approve brief and plan ✓' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('region', { name: 'What changed since you approved' }),
+    ).toBeNull();
   });
 
   it('starts with the example when opened from Try the example', () => {

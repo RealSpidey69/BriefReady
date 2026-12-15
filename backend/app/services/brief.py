@@ -15,6 +15,7 @@ from app.schemas.domain import (
     SourceType,
     now,
 )
+from app.services.changes import ChangeReview
 from app.services.export_text import inline_text
 from app.services.plan import DEADLINE_LABELS, Planner
 from app.services.storage import NotFoundError, Storage
@@ -344,6 +345,7 @@ class BriefService:
             source = self.storage._session_detail(
                 connection, session_id
             ).original_request
+            changes = ChangeReview(self.storage)._report(connection, brief).changes
             items = {
                 item.id: item
                 for item in self.storage._list(connection, Item, session_id)
@@ -495,4 +497,27 @@ class BriefService:
                 *(done or [PENDING]),
             )
         )
+        if changes:
+            lines.extend(("", heading("Changes since last approval")))
+            for change in changes:
+                before = (
+                    f"“{literal(change.previous)}”" if change.previous else "not stated"
+                )
+                lines.append(
+                    bullet(
+                        f"{literal(change.label)}: {before} → "
+                        f"“{literal(change.current)}” "
+                        f"({change.evidence.lower()}, "
+                        f"{change.changed_at:%d %b %Y})"
+                    )
+                )
+                for commitment in change.affected:
+                    lines.append(
+                        f"{'  - ' if markdown else '  '}Affects {commitment.kind}: "
+                        f"{literal(commitment.text)}"
+                    )
+                if change.new_scope:
+                    lines.append(
+                        f"{'  - ' if markdown else '  '}Adds new scope to the plan"
+                    )
         return "\n".join(lines) + "\n"

@@ -12,6 +12,7 @@ from app.schemas.domain import (
     now,
 )
 from app.schemas.plan import PlanDecision, PlanPreviewStep, PlanView
+from app.services.changes import ChangeReview, previous_approved
 from app.services.storage import NotFoundError, Storage
 
 DONE_LABELS = {"definition of done", "acceptance criteria", "success criteria"}
@@ -264,10 +265,23 @@ class Planner:
             plan = self.view(connection, brief)
             if plan.milestones or plan.criteria:
                 return plan
+            # After a change to an approved brief, commitments whose requirement
+            # did not change keep their approval; only the affected ones need it
+            # again.
+            before = previous_approved(self.storage, connection, brief)
+            changed = (
+                ChangeReview(self.storage).changed_items(connection, brief)
+                if before
+                else set()
+            )
             for position, field in enumerate(brief.fields or []):
                 quotation = _scope_text(field)
                 if quotation is None:
                     continue
+                earlier = before.get(field.item_id, {})
+                keep = field.item_id not in changed and _same_basis(earlier, quotation)
+                step_before = earlier.get("step") if keep else None
+                check_before = earlier.get("check") if keep else None
                 common = {
                     "session_id": session_id,
                     "brief_id": brief.id,
@@ -279,30 +293,53 @@ class Planner:
                 # Deadlines, budgets and the definition of done are checks on
                 # the whole project, not work steps.
                 if kind not in ("deadline", "done", "budget"):
+                    content = _milestone(
+                        kind, field.label, field.quotation or "", "default"
+                    )
+                    if step_before:
+                        content.update(
+                            title=step_before.title,
+                            phase=step_before.phase,
+                            owner=step_before.owner,
+                            wording=step_before.wording,
+                        )
                     milestone = self.storage._write(
                         connection,
                         Milestone(
                             expected_output=quotation,
                             client_quote=field.quotation or quotation,
                             position=position,
-                            **_milestone(
-                                kind, field.label, field.quotation or "", "default"
-                            ),
+                            **content,
                             **common,
+                            **_carried(step_before),
                         ),
                         insert=True,
                     )
-                    self.storage._audit(connection, milestone, "proposed", "system")
+                    self.storage._audit(
+                        connection,
+                        milestone,
+                        "approval_carried_over" if step_before else "proposed",
+                        "system",
+                    )
                 criterion = self.storage._write(
                     connection,
                     AcceptanceCriterion(
                         milestone_id=milestone.id if milestone else None,
-                        text=self._criterion(kind, quotation, "default"),
+                        text=check_before.text
+                        if check_before
+                        else self._criterion(kind, quotation, "default"),
+                        **({"wording": check_before.wording} if check_before else {}),
                         **common,
+                        **_carried(check_before),
                     ),
                     insert=True,
                 )
-                self.storage._audit(connection, criterion, "proposed", "system")
+                self.storage._audit(
+                    connection,
+                    criterion,
+                    "approval_carried_over" if check_before else "proposed",
+                    "system",
+                )
             return self.view(connection, brief)
 
     def _field_kind(self, connection: Connection, field: BriefField) -> str:
@@ -429,3 +466,21 @@ class Planner:
                 "user",
             )
             return self.view(connection, brief)
+
+
+def _same_basis(earlier: dict, quotation: str) -> bool:
+    """Whether the last approved commitments were built from the same wording."""
+    step = earlier.get("step")
+    if step is not None:
+        return step.expected_output == quotation
+    check = earlier.get("check")
+    return (
+        check is not None
+        and check.wording == "default"
+        and check.text.endswith(quotation)
+    )
+
+
+def _carried(entry) -> dict:
+    """Approval carried over from the same, unchanged commitment."""
+    return {"approval_status": ApprovalStatus.APPROVED} if entry is not None else {}
